@@ -51,6 +51,6 @@ ontology: ontology-check
 	$(OONT) coverage --strict ontology $(ONTOLOGY_CODE)
 
 # Commits that change code name elements that were already in the ontology.
-# ca59e5e is the first commit of the ontology; older history has no trailers.
+# 453dd52 is the first commit of the ontology; older history has no trailers.
 ontology-commits:
-	$(OONT) commits origin/main..HEAD --ontology ontology/mlightnote.oont.yaml $(ONTOLOGY_CODE) --since ca59e5e
+	$(OONT) commits origin/main..HEAD --ontology ontology/mlightnote.oont.yaml $(ONTOLOGY_CODE) --since 453dd52
