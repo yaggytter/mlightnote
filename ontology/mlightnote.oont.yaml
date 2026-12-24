@@ -19,6 +19,7 @@ requirements:
   REQ-011: { title: 記譜音と実音を切り替える, source: requirements.md }
   REQ-012: { title: プレビューと同じページ構成で印刷する, source: requirements.md }
   REQ-013: { title: 16分音符以下の連桁を1本ずつ見分けられるように描く, source: requirements.md }
+  REQ-014: { title: 同じ段で重なる声部を、崩さずに描く, source: requirements.md }
   REQ-020: { title: 譜面どおりに再生し、任意の位置へ移動できる, source: requirements.md }
   REQ-021: { title: テンポ倍率、A-B ループ、メトロノームで練習できる, source: requirements.md }
   REQ-030: { title: 曲名・クレジットを整える, source: requirements.md }
@@ -120,8 +121,8 @@ objectTypes:
 
   NotationView:
     displayName: 譜面の表示
-    description: 楽譜を五線譜として描いた画面または印刷プレビュー。16分音符以下の連桁は、1本ずつ見分けられる間隔で描き、符頭と連桁の間に符幹を残す。プロジェクトには保存しない。
-    requirements: [REQ-010, REQ-011, REQ-013]
+    description: 楽譜を五線譜として描いた画面または印刷プレビュー。16分音符以下の連桁は、1本ずつ見分けられる間隔で描き、符頭と連桁の間に符幹を残す。楽譜に書かれた符幹の向きを守り、同じ段の同じ向き・同じリズムの声部は1組の連桁を共有する。プロジェクトには保存しない。
+    requirements: [REQ-010, REQ-011, REQ-013, REQ-014]
     primaryKey: viewId
     properties:
       viewId: { type: string }
