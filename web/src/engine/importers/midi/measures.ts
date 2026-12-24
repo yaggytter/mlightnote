@@ -103,7 +103,7 @@ export function buildMeasures(
       return { start: qs, end: qe, pitch: n.pitch, tieStart: false, tieStop: false };
     });
     if (spec(lane).drums) quantized = drumLengths(quantized, division, gridTicks);
-    for (const n of blockChords(quantized)) {
+    for (const n of blockChords(quantized, gridTicks)) {
       let pieces = splitAcrossMeasures(n.start, n.end, measures, l, lane);
       let { tieStart, tieStop } = n;
       if (spec(lane).drums && pieces.length > 1) {
