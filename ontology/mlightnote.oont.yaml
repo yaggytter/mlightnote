@@ -23,6 +23,8 @@ requirements:
   REQ-015: { title: 1拍の中の16分音符の連桁を途中で切らない, source: requirements.md }
   REQ-020: { title: 譜面どおりに再生し、任意の位置へ移動できる, source: requirements.md }
   REQ-021: { title: テンポ倍率、A-B ループ、メトロノームで練習できる, source: requirements.md }
+  REQ-022: { title: 高音質シンセ（SoundFont）に切り替えて再生できる, source: requirements.md }
+  REQ-023: { title: 高音質シンセは説明に同意してから読み込む, source: requirements.md }
   REQ-030: { title: 曲名・クレジットを整える, source: requirements.md }
   REQ-031: { title: パートの名前・音色・移調・ミキサーを整える, source: requirements.md }
   REQ-032: { title: パートを並べ替える, source: requirements.md }
@@ -149,7 +151,7 @@ objectTypes:
   PlaybackSession:
     displayName: 再生
     description: 開いているプロジェクトの再生の状態。反復を展開した演奏順の時間で位置を表す。プロジェクトには保存しない。
-    requirements: [REQ-020, REQ-021]
+    requirements: [REQ-020, REQ-021, REQ-022]
     primaryKey: sessionId
     properties:
       sessionId: { type: string }
@@ -162,6 +164,7 @@ objectTypes:
       metronome: { type: boolean }
       metronomeVolume: { type: double, description: 0〜1。 }
       masterVolume: { type: double, description: 0〜1。 }
+      synth: { type: string, enum: [builtin, highQuality], description: 鳴らす音源。builtin は内蔵シンセ、highQuality は SoundFont を使う高音質シンセ。プロジェクトを開くたびに builtin から始まる。 }
 
   ProjectPackage:
     displayName: .mlight パッケージ
@@ -576,6 +579,24 @@ actionTypes:
       masterVolume: { type: double, required: true }
     rules:
       - { op: modifyObject, objectType: PlaybackSession, object: session, set: { masterVolume: $masterVolume } }
+
+  setHighQualitySynth:
+    displayName: 高音質シンセを切り替える
+    description: 内蔵シンセと、SoundFont の楽器音で鳴らす高音質シンセを切り替える。打楽器パートはドラムの音で鳴らす。再生中でも位置を保ったまま切り替え、次に鳴る音から変わる。音源は初めてオンにしたときに配信元から読み込み、読み込みが終わるまでは内蔵シンセで鳴らす。読み込み中にオフにすると中止する。一度読み込めば、プロジェクトを閉じるまでは読み直さず、同意も求めない。
+    requirements: [REQ-022, REQ-023, NFR-001]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+      synth: { type: string, enum: [builtin, highQuality], required: true }
+      consented: { type: boolean, description: 通信量とメモリ使用量の説明に利用者が同意したか。 }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { synth: $synth } }
+    validations:
+      - description: 高音質シンセにするときは、配信元に音源が用意されていること（無ければ選べないことを示す）。
+        requirements: [REQ-022]
+      - description: 音源をまだ読み込んでいなければ、通信量とメモリ使用量の説明に利用者が同意していること（同意しなければ何も読み込まず、内蔵シンセのまま変えない）。
+        requirements: [REQ-023]
+      - description: 音源を最後まで読み込めること（失敗したら理由を示し、内蔵シンセのまま変えない）。
+        requirements: [REQ-022]
 
 # testdata/trio.musicxml（自作の楽譜）を読み込んだときの例。
 objects:
