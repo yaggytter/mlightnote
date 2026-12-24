@@ -1,4 +1,6 @@
 import { VexFlowMeasure } from "opensheetmusicdisplay";
+import { shareBeams } from "./sharedBeams";
+import { keepGivenStems } from "./stemDirection";
 
 // Ontology: objectTypes.NotationView (REQ-013)
 // Spacing of stacked beams (16ths and shorter). The bundled VexFlow fixes
@@ -21,9 +23,20 @@ const STEM_WIDTH = 1.5;
 const LEVELS = ["4", "8", "16", "32", "64"];
 const STEM_UP = 1;
 
-/** The parts of the bundled VexFlow's Beam used here; it has no typings. */
+/** The parts of the bundled VexFlow's notes and beams used here; it has no typings. */
+export interface VexBeamNote {
+  stem?: { setExtension(length: number): void };
+  getAttribute(name: string): string;
+  getStemX(): number;
+  getStave(): unknown;
+  setStave(stave: unknown): void;
+  getStemExtension(): number;
+  getStemExtents(): { topY: number };
+  getGlyph(): { beam_count: number; stem_up_extension?: number; stem_down_extension?: number };
+}
+
 export interface VexBeam {
-  notes: { getAttribute(name: string): string; getStemX(): number; getGlyph(): { beam_count: number; stem_up_extension?: number; stem_down_extension?: number } }[];
+  notes: VexBeamNote[];
   stem_direction: number;
   slope: number;
   y_shift: number;
@@ -98,14 +111,17 @@ export function spaceBeam(beam: VexBeam): void {
 
 let installed = false;
 
-/** Makes every OSMD measure space its stacked beams. Safe to call again. */
+/** Makes every OSMD measure draw its stems and beams as described here and in the imports. Safe to call again. */
 export function installBeamSpacing(): void {
   if (installed) return;
   installed = true;
   const finalizeBeams = VexFlowMeasure.prototype.finalizeBeams;
   VexFlowMeasure.prototype.finalizeBeams = function (this: VexFlowMeasure) {
     finalizeBeams.call(this);
+    keepGivenStems(this);
     const { vfbeams } = this as unknown as { vfbeams?: Record<string, VexBeam[]> };
-    for (const beams of Object.values(vfbeams ?? {})) beams.forEach(spaceBeam);
+    const beams = Object.values(vfbeams ?? {}).flat();
+    beams.forEach(spaceBeam);
+    shareBeams(this, beams);
   };
 }
