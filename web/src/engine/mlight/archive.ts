@@ -48,6 +48,7 @@ export interface MlightSource {
   data: Uint8Array;
 }
 
+// Ontology: objectTypes.ProjectPackage (REQ-041, REQ-042, NFR-003)
 export interface MlightPackage {
   projectId: string;
   revision: number;
@@ -91,6 +92,7 @@ export function looksLikeMlight(data: Uint8Array): boolean {
   return data.length > 38 && isZip(data) && String.fromCharCode(...data.subarray(30, 38)) === "mimetype";
 }
 
+// Ontology: actionTypes.exportPackage (REQ-041)
 export function writeMlight(pkg: MlightPackage): Uint8Array {
   const srcPath = `sources/${pkg.source.id}/original.bin`;
   const files = new Map<string, { data: Uint8Array; mediaType: string; required: boolean }>();
@@ -135,6 +137,7 @@ export function writeMlight(pkg: MlightPackage): Uint8Array {
   return zipSync(zipFiles);
 }
 
+// Ontology: actionTypes.openPackage (REQ-042)
 export function readMlight(data: Uint8Array, limits: ZipLimits = DEFAULT_LIMITS): MlightPackage {
   let entries: ZipEntryInfo[];
   try {

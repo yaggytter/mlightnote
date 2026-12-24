@@ -22,6 +22,7 @@ export function pageFormatFor(paper: Paper, orientation: Orientation): PageForma
   return `${paper}_${orientation === "portrait" ? "P" : "L"}` as PageFormat;
 }
 
+// Ontology: actionTypes.changePrintLayout, objectTypes.PrintLayout (REQ-012)
 // Print preview (APP_DESIGN.md §7.5). The same paginated SVG pages shown
 // here are what the browser prints — the print stylesheet hides every UI
 // element and forces a page break after each rendered page, so preview and

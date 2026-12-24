@@ -12,6 +12,7 @@ const DB_VERSION = 1;
 const PROJECTS = "projects";
 const DATA = "data";
 
+// Ontology: objectTypes.Project, objectTypes.SourceFile (REQ-003, REQ-043)
 /** One row of the project index (Go domain.Project). */
 export interface ProjectMeta {
   id: string;

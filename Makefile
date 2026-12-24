@@ -1,4 +1,4 @@
-.PHONY: vuln web-test web-typecheck web-build web-dev e2e test verify deploy docker-smoke
+.PHONY: ontology ontology-check ontology-commits vuln web-test web-typecheck web-build web-dev e2e test verify deploy docker-smoke
 
 # Dependency vulnerability scan of production dependencies.
 vuln:
@@ -34,3 +34,21 @@ test: web-test
 
 verify: web-test web-typecheck web-build
 
+# Ontology-driven development (ontology/, skills/ontology-driven-development/).
+OONT := node_modules/.bin/oont
+ONTOLOGY_CODE := --code web/src --code e2e
+
+# The ontology itself: run after every edit of ontology/*.oont.yaml.
+ontology-check:
+	$(OONT) validate --strict ontology
+
+# The ontology against the code: every action has an implementation and
+# tests, and every rejection condition has a test.
+ontology: ontology-check
+	$(OONT) trace --strict ontology $(ONTOLOGY_CODE)
+	$(OONT) coverage --strict ontology $(ONTOLOGY_CODE)
+
+# Commits that change code name elements that were already in the ontology.
+# ca59e5e is the first commit of the ontology; older history has no trailers.
+ontology-commits:
+	$(OONT) commits origin/main..HEAD --ontology ontology/mlightnote.oont.yaml $(ONTOLOGY_CODE) --since ca59e5e

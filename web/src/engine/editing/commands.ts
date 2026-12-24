@@ -93,6 +93,7 @@ export function applyCommand(state: State, score: CanonicalScore, cmd: Command):
   return { ...state, overlay: after, undo, redo: null, revision, commands: { ...state.commands, [cmd.commandId]: { payloadHash: hash, revision } } };
 }
 
+// Ontology: actionTypes.undoEdit (REQ-034, REQ-035)
 export function undo(state: State, baseRevision: number): State {
   if (baseRevision !== state.revision) throw new EditError("REVISION_CONFLICT", "editing: base revision is stale");
   const stack = state.undo ?? [];
@@ -101,6 +102,7 @@ export function undo(state: State, baseRevision: number): State {
   return { ...state, undo: stack.slice(0, -1), redo: [...(state.redo ?? []), entry], overlay: cloneOverlay(entry.before), revision: state.revision + 1 };
 }
 
+// Ontology: actionTypes.redoEdit (REQ-034, REQ-035)
 export function redo(state: State, baseRevision: number): State {
   if (baseRevision !== state.revision) throw new EditError("REVISION_CONFLICT", "editing: base revision is stale");
   const stack = state.redo ?? [];
@@ -208,14 +210,17 @@ function applyPartPatch(o: EditOverlay, parts: NonNullable<CanonicalScore["Parts
 function applyToOverlay(o: EditOverlay, score: CanonicalScore, cmd: Command): EditOverlay {
   const parts = score.Parts ?? [];
   switch (cmd.type) {
+    // Ontology: actionTypes.updateMetadata (REQ-030, REQ-037)
     case TYPE_UPDATE_METADATA: {
       const p = decode<MetadataOverride>(cmd.payload, Object.fromEntries(METADATA_FIELDS.map((f) => [f, "string" as const])));
       for (const f of METADATA_FIELDS) checkText(f, p[f]);
       for (const f of METADATA_FIELDS) if (p[f] !== undefined) o.metadata[f] = p[f];
       return o;
     }
+    // Ontology: actionTypes.updatePart (REQ-031, REQ-037)
     case TYPE_UPDATE_PART:
       return applyPartPatch(o, parts, cmd.payload);
+    // Ontology: actionTypes.updateParts (REQ-033, REQ-037)
     case TYPE_UPDATE_PARTS: {
       const { updates } = decode<{ updates?: unknown[] }>(cmd.payload, { updates: "list" });
       if (!updates || updates.length === 0 || updates.length > parts.length) {
@@ -226,6 +231,7 @@ function applyToOverlay(o: EditOverlay, score: CanonicalScore, cmd: Command): Ed
       // o is already a private copy; a failure part-way throws before it is kept.
       return updates.reduce<EditOverlay>((acc, u) => applyPartPatch(acc, parts, u), o);
     }
+    // Ontology: actionTypes.reorderParts (REQ-032, REQ-037)
     case TYPE_REORDER_PARTS: {
       const p = decode<{ partIds?: string[] }>(cmd.payload, { partIds: "strings" });
       const ids = p.partIds ?? [];

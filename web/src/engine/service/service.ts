@@ -55,6 +55,7 @@ export class EngineService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
+  // Ontology: actionTypes.importScore (REQ-001, REQ-002, REQ-006)
   /** A new project from MusicXML, .mxl, MIDI or .mlight; nothing is kept on failure. */
   async importFile(filename: string, data: Uint8Array): Promise<ProjectSummaryDTO> {
     if (data.length > MAX_IMPORT_BYTES) throw tooLarge();
@@ -68,6 +69,7 @@ export class EngineService {
     return this.create(filename, mediaType, data, parsed, newState());
   }
 
+  // Ontology: actionTypes.openPackage (REQ-041, REQ-042)
   private async importPackage(data: Uint8Array): Promise<ProjectSummaryDTO> {
     let pkg;
     try {
@@ -129,6 +131,7 @@ export class EngineService {
     return this.mutate(id, (_score, state) => redo(state, requireRevision(baseRevision, "baseRevision")));
   }
 
+  // Ontology: actionTypes.saveProject (REQ-035, REQ-040)
   /**
    * Marks the revision the user saw as saved. Every edit is already stored,
    * so saving records the point to return to; if another tab has moved on,
@@ -142,6 +145,7 @@ export class EngineService {
     });
   }
 
+  // Ontology: actionTypes.exportPackage (REQ-041)
   /** The current revision as a .mlight file (§7.8 "Download Package"). */
   async packageFile(id: string): Promise<PackageFile> {
     const { loaded, original, report } = await this.guard("パッケージの作成に失敗しました。", () =>
@@ -208,6 +212,7 @@ export class EngineService {
     };
   }
 
+  // Ontology: actionTypes.deleteProject (REQ-043)
   /** Permanently removes a project; the UI confirms first. */
   async deleteProject(id: string): Promise<{ deleted: string }> {
     await this.guard("削除に失敗しました。", () =>

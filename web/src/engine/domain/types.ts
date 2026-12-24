@@ -4,6 +4,7 @@
 // `null`; a Go `omitempty` field is optional.
 import type { Rational } from "./rational";
 
+// Ontology: objectTypes.Score (REQ-001)
 export interface CanonicalScore {
   Metadata: ScoreMetadata;
   PartGroups: PartGroup[] | null;
@@ -30,6 +31,7 @@ export interface PartGroup {
   OrderedPartIDs: string[] | null;
 }
 
+// Ontology: objectTypes.Part (REQ-031, REQ-032)
 export interface Part {
   ID: string;
   SourceID: string;
@@ -234,6 +236,7 @@ export interface ImportReport {
   Warnings: ImportWarning[] | null;
 }
 
+// Ontology: objectTypes.ImportWarning (REQ-004)
 export interface ImportWarning {
   Severity: WarningSeverity | "";
   Code: WarningCode | "";

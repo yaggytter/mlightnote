@@ -52,6 +52,7 @@ function rezip(data: Uint8Array, change: (files: Record<string, Uint8Array>) => 
 
 const expectKind = (fn: () => unknown, kind: string) => expect(fn).toThrow(expect.objectContaining({ kind }));
 
+// Ontology: actionTypes.exportPackage, actionTypes.openPackage
 describe("writeMlight / readMlight", () => {
   test("round-trips every field, including unknown optional entries", () => {
     const pkg = samplePackage();
@@ -71,22 +72,22 @@ describe("writeMlight / readMlight", () => {
     expect(new TextDecoder().decode(a.subarray(30, 38))).toBe("mimetype");
   });
 
-  test("rejects a tampered entry", () => {
+  test("REQ-042 openPackage: rejects a tampered entry", () => {
     const data = rezip(writeMlight(samplePackage()), (f) => ({ ...f, "score/canonical-score.json": strToU8('{"Parts":[]}') }));
     expectKind(() => readMlight(data), "CORRUPT");
   });
 
-  test("rejects an undeclared entry", () => {
+  test("REQ-042 openPackage: rejects an undeclared entry", () => {
     const data = rezip(writeMlight(samplePackage()), (f) => ({ ...f, "extra.bin": strToU8("x") }));
     expectKind(() => readMlight(data), "CORRUPT");
   });
 
-  test.each(["../evil.json", "a/./b", "dir/", "trailing.", "C:/x"])("rejects the unsafe path %s", (name) => {
+  test.each(["../evil.json", "a/./b", "dir/", "trailing.", "C:/x"])("REQ-042 openPackage: rejects the unsafe path %s", (name) => {
     const data = rezip(writeMlight(samplePackage()), (f) => ({ ...f, [name]: strToU8("x") }));
     expect(() => readMlight(data)).toThrow(MlightError);
   });
 
-  test("rejects a package from a newer major version", () => {
+  test("REQ-042 openPackage: rejects a package from a newer major version", () => {
     const data = rezip(writeMlight(samplePackage()), (f) => {
       const m = JSON.parse(new TextDecoder().decode(f["manifest.json"]));
       return { ...f, "manifest.json": strToU8(JSON.stringify({ ...m, schemaVersion: "2.0.0" })) };
@@ -108,7 +109,7 @@ describe("writeMlight / readMlight", () => {
     expect(looksLikeMlight(data)).toBe(false);
   });
 
-  test("rejects an archive over the size limit before inflating it", () => {
+  test("REQ-042 openPackage: rejects an archive over the size limit before inflating it", () => {
     const data = writeMlight(samplePackage());
     expectKind(() => readMlight(data, { maxEntries: 1000, maxUncompressed: 100, maxRatio: 200 }), "LIMIT_EXCEEDED");
   });

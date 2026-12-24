@@ -68,6 +68,7 @@ export function effectiveGain(mix: PartMix | undefined, anySolo: boolean): numbe
   return mix.volume;
 }
 
+// Ontology: objectTypes.PlaybackSession (REQ-020, REQ-021)
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private events: PlaybackEvent[] = [];
@@ -113,6 +114,7 @@ export class AudioEngine {
     this.setMix(plan.parts ?? []);
   }
 
+  // Ontology: actionTypes.setPlaybackTempo (REQ-021)
   /** Tempo multiplier (0.25–2); keeps the current position when playing. */
   setRate(rate: number): void {
     const clamped = Math.min(RATE_MAX, Math.max(RATE_MIN, Number.isFinite(rate) ? rate : 1));
@@ -129,6 +131,7 @@ export class AudioEngine {
     return this.rate;
   }
 
+  // Ontology: actionTypes.setPlaybackLoop (REQ-021)
   /** Sets or clears the A-B loop; a range shorter than 0.1s is ignored. */
   setLoop(loop: LoopRange | null): void {
     let next: LoopRange | null = null;
@@ -152,6 +155,7 @@ export class AudioEngine {
     return this.loop;
   }
 
+  // Ontology: actionTypes.setMetronome (REQ-021)
   setMetronome(on: boolean): void {
     this.metronome = on;
   }
@@ -162,6 +166,7 @@ export class AudioEngine {
     if (this.metronomeGain) this.metronomeGain.gain.value = this.metronomeVolume * CLICK_GAIN;
   }
 
+  // Ontology: actionTypes.setMasterVolume (REQ-020)
   /** 0–1; applies live to every part and the metronome. */
   setMasterVolume(volume: number): void {
     this.masterVolume = clamp01(volume);
@@ -230,6 +235,7 @@ export class AudioEngine {
     return ch;
   }
 
+  // Ontology: actionTypes.startPlayback (REQ-020)
   async play(): Promise<void> {
     if (!this.ctx) {
       this.ctx = new AudioContext();
@@ -246,6 +252,7 @@ export class AudioEngine {
     this.tick();
   }
 
+  // Ontology: actionTypes.pausePlayback (REQ-020)
   pause(): void {
     if (this.status !== "playing") return;
     this.pausedAtSeconds = this.getPositionSeconds();
@@ -254,6 +261,7 @@ export class AudioEngine {
     this.silenceAll();
   }
 
+  // Ontology: actionTypes.stopPlayback (REQ-020)
   stop(): void {
     this.status = "stopped";
     this.pausedAtSeconds = 0;
@@ -261,6 +269,7 @@ export class AudioEngine {
     this.silenceAll();
   }
 
+  // Ontology: actionTypes.seekPlayback (REQ-020)
   seek(seconds: number): void {
     const wasPlaying = this.status === "playing";
     this.silenceAll();

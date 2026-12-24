@@ -33,6 +33,7 @@ function info(message: string, element = ""): ImportWarning {
   return { Severity: "info", Code: "INFERRED", Message: message, PartID: "", MeasureIndex: 0, Element: element };
 }
 
+// Ontology: actionTypes.importScore (REQ-005)
 export function transcribe(file: MIDIFile): { score: CanonicalScore; report: ImportReport } {
   const gridTicks = Math.trunc((file.division * 4) / QUANTIZE_DIVISION);
   if (gridTicks <= 0) throw new MIDIError(`midi: quantize division ${QUANTIZE_DIVISION} is finer than the file's PPQ resolution`);

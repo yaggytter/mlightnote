@@ -30,6 +30,7 @@ export interface StaffLabel {
   bottom: number;
 }
 
+// Ontology: objectTypes.NotationView (REQ-010)
 export interface NotationRenderer {
   /** Loads and draws musicXml into container, replacing any prior render. */
   render(container: HTMLElement, musicXml: string, options?: RenderOptions): Promise<void>;

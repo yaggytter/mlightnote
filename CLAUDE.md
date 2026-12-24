@@ -7,6 +7,39 @@ parsing, MIDI transcription, rendering data, editing and storage
 progress record are in APP_DESIGN.md. Write docs and user-facing text in
 Japanese, as the existing ones are.
 
+## Ontology-driven development
+
+This project uses ontology-driven development. Before any change in
+behavior, follow the workflow in the `ontology-driven-development` skill:
+**change the requirements and the ontology before the code**. If the code
+and the ontology disagree, the ontology is right. Implement from the
+ontology, never directly from requirements or prompts, and leave the
+evidence the skill describes.
+
+@skills/ontology-driven-development/SKILL.md
+
+| Setting | Value |
+| --- | --- |
+| Ontology file | `ontology/mlightnote.oont.yaml` |
+| Requirements list (bodies, open questions) | `ontology/requirements.md` |
+| Check command | `make ontology-check` (after every ontology edit) |
+| Trace and coverage commands | `make ontology` (check, trace and coverage; also in CI) |
+| Commits command | `make ontology-commits` |
+| Test command | `make verify`, then the E2E suite (below) |
+| Extra `x-` fields | none |
+| Language | Display names, descriptions and requirements in Japanese |
+
+- The ontology decides what exists and how it may change. APP_DESIGN.md
+  describes how it is built (architecture, storage layout, limits,
+  algorithms) and keeps the progress record. When they disagree about
+  behavior, fix APP_DESIGN.md in the same change.
+- `skills/ontology-driven-development/` is copied unchanged from
+  https://github.com/yaggytter/vscode-ontology-driven-development (v0.10.1).
+  Update it together with `@yaggytter/object-ontology-cli`; do not edit it
+  here.
+
+@ontology/mlightnote.oont.yaml
+
 ## Verify a change
 
 Personal workflow rules (for example, redeploying the local site after
@@ -29,6 +62,7 @@ every change) live in `CLAUDE.local.md`, which is not committed.
 
 ## Where things are
 
+- `ontology/`: the requirements and the ontology (see above).
 - `web/src/engine/`: the processing engine. The UI never touches it or
   IndexedDB directly. It goes through `web/src/services/api/`, which posts
   messages to the Worker (APP_DESIGN.md §8.2, §12).

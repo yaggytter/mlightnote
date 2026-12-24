@@ -21,6 +21,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
+      - run: make ontology
       - run: make verify
       - run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
