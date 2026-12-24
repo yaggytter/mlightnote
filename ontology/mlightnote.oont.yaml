@@ -13,9 +13,11 @@ requirements:
   REQ-004: { title: 推定・修復した内容をレポートで示す, source: requirements.md }
   REQ-005: { title: MIDI を採譜して楽譜にする, source: requirements.md }
   REQ-006: { title: 大きすぎるファイルを拒否する, source: requirements.md }
+  REQ-007: { title: MIDI の和音を離鍵のわずかなずれで細切れにしない, source: requirements.md }
   REQ-010: { title: フルスコア、1パート、任意の複数パートを表示する, source: requirements.md }
   REQ-011: { title: 記譜音と実音を切り替える, source: requirements.md }
   REQ-012: { title: プレビューと同じページ構成で印刷する, source: requirements.md }
+  REQ-013: { title: 16分音符以下の連桁を1本ずつ見分けられるように描く, source: requirements.md }
   REQ-020: { title: 譜面どおりに再生し、任意の位置へ移動できる, source: requirements.md }
   REQ-021: { title: テンポ倍率、A-B ループ、メトロノームで練習できる, source: requirements.md }
   REQ-030: { title: 曲名・クレジットを整える, source: requirements.md }
@@ -116,8 +118,8 @@ objectTypes:
 
   NotationView:
     displayName: 譜面の表示
-    description: 楽譜を五線譜として描いた画面または印刷プレビュー。プロジェクトには保存しない。
-    requirements: [REQ-010, REQ-011]
+    description: 楽譜を五線譜として描いた画面または印刷プレビュー。16分音符以下の連桁は、1本ずつ見分けられる間隔で描き、符頭と連桁の間に符幹を残す。プロジェクトには保存しない。
+    requirements: [REQ-010, REQ-011, REQ-013]
     primaryKey: viewId
     properties:
       viewId: { type: string }
@@ -212,8 +214,8 @@ linkTypes:
 actionTypes:
   importScore:
     displayName: 楽譜ファイルを読み込む
-    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う。同じファイルを読み込んでも別のプロジェクトになる。
-    requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, NFR-002]
+    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、離鍵の差が16分音符1つ以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う。同じファイルを読み込んでも別のプロジェクトになる。
+    requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, NFR-002]
     parameters:
       projectId: { type: string, required: true, description: 新しく作る ID。 }
       fileName: { type: string, required: true }
