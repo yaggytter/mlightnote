@@ -19,10 +19,12 @@ export const MEDIA_MIDI = "audio/midi";
 export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 const SNIFF_BYTES = 4096;
 
+// Ontology: actionTypes.importScore (REQ-002)
 export function detectMediaType(data: Uint8Array): string {
   if (data.length >= 4 && String.fromCharCode(...data.subarray(0, 4)) === "MThd") return MEDIA_MIDI;
-  if (looksLikeMlight(data)) return MLIGHT_MIME_TYPE;
+  // .mxl first: both may start with a mimetype entry, but only an .mxl has a container.xml.
   if (looksLikeMXL(data)) return MEDIA_MXL;
+  if (looksLikeMlight(data)) return MLIGHT_MIME_TYPE;
   const head = new TextDecoder("latin1").decode(data.subarray(0, SNIFF_BYTES));
   return head.includes("<score-partwise") ? MEDIA_MUSICXML : "";
 }

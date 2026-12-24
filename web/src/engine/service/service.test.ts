@@ -165,9 +165,18 @@ describe("EngineService", () => {
     expect(await service.listProjects()).toEqual([]);
   });
 
+  test("REQ-002 importScore: takes an .mxl that starts with a mimetype entry for an .mxl, not a .mlight", async () => {
+    const data = testdata("trio.mxl");
+    expect(Object.keys(unzipSync(data))[0]).toBe("mimetype");
+
+    const project = await service.importFile("trio.mxl", data);
+
+    expect(project.title).toBe("Trio Fixture");
+    expect(partNames(await service.render(project.id))).toHaveLength(3);
+  });
+
   test("REQ-006 importScore: rejects an .mxl compressed more than 200 times, and stores nothing", async () => {
-    // Without its mimetype entry, which makes the app take an .mxl for a .mlight (APP_DESIGN.md §0.3).
-    const { mimetype: _mimetype, ...files } = unzipSync(testdata("trio.mxl"));
+    const files = unzipSync(testdata("trio.mxl"));
     const score = files["score/trio.musicxml"];
     const padded = new Uint8Array(4 << 20).fill(0x20); // trailing spaces: still valid XML
     padded.set(score);
