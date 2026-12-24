@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { soundFont } from "./soundFont.ts";
 import { thirdPartyLicenses } from "./thirdPartyLicenses.ts";
 
 // The URL path the site is served under. "/" for the local nginx and the
@@ -18,8 +19,11 @@ const licenses = thirdPartyLicenses();
 
 export default defineConfig({
   base: siteBase(),
-  plugins: [react(), licenses.main],
-  worker: { plugins: () => [licenses.worker()] },
+  plugins: [react(), soundFont(), licenses.main],
+  // Module files: an audio worklet has no importScripts().
+  worker: { format: "es", plugins: () => [licenses.worker()] },
+  // Found only once playback starts otherwise, which reloads the page.
+  optimizeDeps: { include: ["js-synthesizer"] },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

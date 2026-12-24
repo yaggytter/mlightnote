@@ -1,4 +1,5 @@
 import { Icon } from "../../shared/ui/Icon";
+import { HighQualitySynthToggle, type HighQualitySynthControl } from "./HighQualitySynthToggle";
 
 export const RATE_OPTIONS = [25, 50, 60, 70, 75, 80, 90, 100, 110, 120, 125, 150, 175, 200];
 
@@ -11,6 +12,7 @@ interface TransportOptionsProps {
   onMetronomeVolume: (volume: number) => void;
   masterVolume: number;
   onMasterVolume: (volume: number) => void;
+  highQualitySynth: HighQualitySynthControl;
   loopLabel: string | null;
   loopEnabled: boolean;
   onSetLoopStart: () => void;
@@ -70,6 +72,7 @@ export function TransportOptions(props: TransportOptionsProps) {
           </button>
         )}
       </span>
+      <HighQualitySynthToggle control={props.highQualitySynth} />
       <label className="field field--inline transport-options__volume">
         <Icon name="volume" />
         <span className="visually-hidden">全体音量</span>

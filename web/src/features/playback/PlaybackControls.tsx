@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { measureAt, type PlaybackPlan } from "../../services/api/playback";
 import { AudioEngine, type PlaybackStatus } from "../../services/audio/AudioEngine";
+import { soundFontAsset } from "../../services/audio/soundFontAsset";
 import { loopLabel, loopRange, NO_LOOP, setLoopEnd, setLoopStart, toggleLoop, type LoopState } from "./loop";
+import type { HighQualitySynthControl } from "./HighQualitySynthToggle";
 import { TransportOptions } from "./TransportOptions";
 import { MixerPanel } from "./MixerPanel";
 import type { MixUpdate } from "./mixer";
@@ -86,6 +88,15 @@ export function PlaybackControls({ plan, handleRef, onFrame, parts = [], onMixCo
     });
   }, []);
   const measures = plan.measures ?? [];
+  const highQualitySynth = useMemo<HighQualitySynthControl>(
+    () => ({
+      downloadBytes: soundFontAsset?.bytes ?? null,
+      isLoaded: () => engineRef.current?.isHighQualitySynthLoaded() ?? false,
+      enable: async (consented, onProgress) => (await engineRef.current?.useHighQualitySynth(consented, onProgress)) ?? false,
+      disable: () => engineRef.current?.useBuiltinSynth(),
+    }),
+    [],
+  );
 
   useEffect(() => {
     const engine = new AudioEngine();
@@ -264,6 +275,7 @@ export function PlaybackControls({ plan, handleRef, onFrame, parts = [], onMixCo
         onMetronomeVolume={setMetronomeVolume}
         masterVolume={masterVolume}
         onMasterVolume={setMasterVolume}
+        highQualitySynth={highQualitySynth}
         loopLabel={loopLabel(loop, measures)}
         loopEnabled={loop.enabled}
         onSetLoopStart={() => setLoop((l) => setLoopStart(l, currentMeasure()))}

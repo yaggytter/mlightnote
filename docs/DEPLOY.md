@@ -4,6 +4,8 @@ MLightNote はサーバー側の処理を持たない静的サイトです。本
 
 ## 1. ビルドする
 
+高音質シンセを使えるサイトにするには、先に音源を自分でダウンロードして `soundfont/GeneralUser-GS.sf2` に置きます（[soundfont/README.md](../soundfont/README.md)）。無ければ警告が出て、内蔵シンセだけのサイトになります。
+
 ```bash
 npm ci
 npm run build --workspace mlightnote-web     # → web/dist/
@@ -15,6 +17,8 @@ npm run build --workspace mlightnote-web     # → web/dist/
 |---|---|
 | `index.html` | 入口のページ |
 | `assets/` | JavaScript・CSS・処理エンジンの Worker（ファイル名にハッシュ付き。長期キャッシュしてよい） |
+| `assets/soundfont-*.bin` | 高音質シンセの音源（置いた場合だけ。合計約 32 MB）。1ファイル 25 MiB までの配信先（Cloudflare Pages など）に置けるよう、16 MiB ごとに分けている |
+| `assets/libfluidsynth-*.js` | 高音質シンセの合成エンジン（LGPL 2.1）。差し替えられるように、**改変せず別ファイルのまま配信してください** |
 | `_headers` | セキュリティヘッダーの設定（Cloudflare Pages・Netlify 用。§3） |
 | `third-party-licenses.txt` | 同梱しているオープンソースソフトウェアのライセンス一覧。**配布するときは削除しないでください** |
 
@@ -45,10 +49,12 @@ MLIGHTNOTE_BASE=/mlightnote/ npm run build --workspace mlightnote-web
 アプリは、読み込んだ後に外部と通信せず、インラインのスクリプトやスタイルも使いません。そのため、次の厳しいヘッダーで動きます。
 
 ```text
-Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 ```
+
+`'wasm-unsafe-eval'` は、高音質シンセ（WebAssembly）のために必要です。許すのは WebAssembly の実行だけで、`eval` やインラインのスクリプトは止めたままです。以前の版のヘッダーを配信先に直接設定している場合は、更新してください。
 
 - **Cloudflare Pages・Netlify：** ビルド結果の `_headers` がそのまま使われます。
 - **nginx：** `deploy/nginx.conf` に同じ設定があります（`make deploy` で使うもの）。

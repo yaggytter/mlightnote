@@ -13,6 +13,21 @@ export const LICENSES_FILE = "third-party-licenses.txt";
 const LICENSE_FILE_PATTERN = /^(licen[cs]e|copying|notice)([-.][\w.-]+)?$/i;
 const README_PATTERN = /^readme(\.\w+)?$/i;
 
+/** Software inside a package that has its own licence. */
+const EMBEDDED: Record<string, { name: string; version: string; license: string; file: string; source: string }[]> = {
+  "js-synthesizer": [
+    {
+      name: "FluidSynth (libfluidsynth, fluidsynth-emscripten)",
+      version: "2.4.6",
+      license: "LGPL-2.1",
+      file: "externals/LICENSE.fluidsynth.txt",
+      source:
+        "Shipped unmodified, as the separate file assets/libfluidsynth-*.js, which you may replace with your own build.\n" +
+        "Source code: https://github.com/jet2jet/fluidsynth-emscripten and https://github.com/FluidSynth/fluidsynth",
+    },
+  ],
+};
+
 export interface PackageInfo {
   name: string;
   version: string;
@@ -64,7 +79,7 @@ function authorName(author: unknown): string | undefined {
   return undefined;
 }
 
-function readPackage(dir: string): { info: PackageInfo; dependencies: string[] } {
+function readPackage(dir: string): { info: PackageInfo; embedded: PackageInfo[]; dependencies: string[] } {
   const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as {
     name?: string;
     version?: string;
@@ -86,6 +101,10 @@ function readPackage(dir: string): { info: PackageInfo; dependencies: string[] }
       license,
       text,
     },
+    embedded: (EMBEDDED[pkg.name ?? ""] ?? []).map(({ file, source, ...info }) => ({
+      ...info,
+      text: `${source}\n\n${readFileSync(path.join(dir, file), "utf8").trim()}`,
+    })),
     dependencies: Object.keys(pkg.dependencies ?? {}),
   };
 }
@@ -93,19 +112,21 @@ function readPackage(dir: string): { info: PackageInfo; dependencies: string[] }
 /** Collects the bundled packages and, transitively, their runtime dependencies. */
 export function collectPackages(packageDirs: Iterable<string>): PackageInfo[] {
   const seen = new Map<string, PackageInfo>();
+  const embedded: PackageInfo[] = [];
   const queue = [...packageDirs];
   while (queue.length > 0) {
     const dir = queue.pop()!;
     if (seen.has(dir)) continue;
-    const { info, dependencies } = readPackage(dir);
+    const { info, embedded: inside, dependencies } = readPackage(dir);
     seen.set(dir, info);
+    embedded.push(...inside);
     for (const dep of dependencies) {
       if (dep.startsWith("@types/")) continue; // type definitions are not shipped
       const depDir = resolvePackageDir(dep, dir);
       if (depDir && !seen.has(depDir)) queue.push(depDir);
     }
   }
-  const unique = new Map([...seen.values()].map((p) => [`${p.name}@${p.version}`, p]));
+  const unique = new Map([...seen.values(), ...embedded].map((p) => [`${p.name}@${p.version}`, p]));
   return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

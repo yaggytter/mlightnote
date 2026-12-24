@@ -34,6 +34,16 @@ describe("collectPackages", () => {
   });
 });
 
+describe("embedded software", () => {
+  it("lists FluidSynth, inside js-synthesizer, with the LGPL and where to get its source", () => {
+    const packages = collectPackages([path.join(NODE_MODULES, "js-synthesizer")]);
+    const fluidSynth = packages.find((p) => p.name.startsWith("FluidSynth"))!;
+    expect(fluidSynth.license).toBe("LGPL-2.1");
+    expect(fluidSynth.text).toContain("GNU LESSER GENERAL PUBLIC LICENSE");
+    expect(fluidSynth.text).toContain("https://github.com/jet2jet/fluidsynth-emscripten");
+  });
+});
+
 describe("formatLicenses", () => {
   it("lists each package with its version, licence and text", () => {
     const text = formatLicenses([{ name: "a", version: "1.0.0", license: "MIT", text: "MIT text" }]);
