@@ -119,7 +119,7 @@ export function buildMeasures(
   gridTicks: number,
   division: number,
   key: Key | null,
-  budget = new EventBudget(),
+  budget: EventBudget,
 ): Measure[] {
   const speller = new Speller(key ?? { fifths: 0, minor: false });
   const sixteenthTicks = Math.trunc(division / 4);

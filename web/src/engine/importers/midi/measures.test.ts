@@ -1,14 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { midiNote } from "../../domain/pitch";
 import { EVENT_NOTE } from "../../domain/types";
-import { buildMeasures } from "./measures";
+import { buildMeasures, EventBudget } from "./measures";
 import type { RawNote } from "./notes";
 
 const DIVISION = 480;
 const raw = (pitch: number, startTick: number, endTick: number) => ({ pitch, startTick, endTick }) as RawNote;
 
 function noteTypes(notes: RawNote[]): [number, string, boolean][] {
-  const [measure] = buildMeasures(new Map([[1, notes]]), null, null, [{ startTick: 0, endTick: 4 * DIVISION, num: 4, den: 4 }] as never, DIVISION / 4, DIVISION, null);
+  const [measure] = buildMeasures(new Map([[1, notes]]), null, null, [{ startTick: 0, endTick: 4 * DIVISION, num: 4, den: 4 }] as never, DIVISION / 4, DIVISION, null, new EventBudget());
   return measure.Voices!.flatMap((v) => v.Events!)
     .filter((e) => e.Kind === EVENT_NOTE)
     .map((e) => [midiNote(e.Pitch!), e.NoteType, e.TieStart || e.TieStop]);

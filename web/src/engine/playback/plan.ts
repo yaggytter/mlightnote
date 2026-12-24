@@ -189,24 +189,26 @@ function scoreMeasureLengths(score: CanonicalScore): number[] {
   const firstMeasures = parts[0].Measures ?? [];
   const sig = measureLengths(firstMeasures);
   const out: number[] = [];
+  const extents = noteExtents(parts, firstMeasures);
   const count = measureCount(score);
   for (let mi = 0; mi < count; mi++) {
     out[mi] = mi < sig.length ? sig[mi] : mi > 0 ? out[mi - 1] : 4;
     if (mi >= firstMeasures.length || !firstMeasures[mi].Implicit) continue;
-    const extent = notesExtent(score, mi);
-    if (extent > 0) out[mi] = extent;
+    if (extents[mi] > 0) out[mi] = extents[mi];
   }
   return out;
 }
 
-function notesExtent(score: CanonicalScore, mi: number): number {
-  let extent = 0;
-  for (const part of score.Parts ?? []) {
-    const m = (part.Measures ?? [])[mi];
-    if (!m) continue;
-    for (const v of m.Voices ?? []) for (const ev of v.Events ?? []) extent = Math.max(extent, toFloat(ev.Start) + toFloat(ev.Duration));
+/** How far the notes of any part reach in each implicit measure (0 in the others). */
+function noteExtents(parts: Part[], firstMeasures: Measure[]): number[] {
+  const out = firstMeasures.map(() => 0);
+  for (const part of parts) {
+    (part.Measures ?? []).forEach((m, mi) => {
+      if (!firstMeasures[mi]?.Implicit) return;
+      for (const v of m.Voices ?? []) for (const ev of v.Events ?? []) out[mi] = Math.max(out[mi], toFloat(ev.Start) + toFloat(ev.Duration));
+    });
   }
-  return extent;
+  return out;
 }
 
 function measureLengths(measures: Measure[]): number[] {
