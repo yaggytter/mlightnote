@@ -166,8 +166,12 @@ describe("EngineService", () => {
   });
 
   test("REQ-006 importScore: rejects an .mxl compressed more than 200 times, and stores nothing", async () => {
-    const files = unzipSync(testdata("trio.mxl"));
-    const bomb = zipSync({ ...files, "padding.bin": new Uint8Array(1 << 20) });
+    // Without its mimetype entry, which makes the app take an .mxl for a .mlight (APP_DESIGN.md §0.3).
+    const { mimetype: _mimetype, ...files } = unzipSync(testdata("trio.mxl"));
+    const score = files["score/trio.musicxml"];
+    const padded = new Uint8Array(4 << 20).fill(0x20); // trailing spaces: still valid XML
+    padded.set(score);
+    const bomb = zipSync({ ...files, "score/trio.musicxml": padded });
     await expectCode(service.importFile("bomb.mxl", bomb), "IMPORT_INVALID_MXL");
     expect(await service.listProjects()).toEqual([]);
 
