@@ -15,7 +15,7 @@ MusicXML（`.xml` `.musicxml`、score-partwise）、`.mxl`、MIDI（SMF Format 0
 出典：APP_DESIGN.md §7.1 FR-IMP-001・002、US-01、US-02
 
 ### REQ-002 読めないファイルは理由を示して拒否し、何も残さない
-形式は拡張子ではなく中身で判定する。対応しない形式、壊れたファイル、SMF Format 2、SMPTE division は、理由が分かるエラーにする。失敗したとき、プロジェクトの一覧は変わらない。
+形式は拡張子ではなく中身で判定する。`.mxl` と `.mlight` はどちらも ZIP で、先頭に `mimetype` を持つことがあるため、`META-INF/container.xml` があれば `.mxl` とみなす。対応しない形式、壊れたファイル、SMF Format 2、SMPTE division は、理由が分かるエラーにする。失敗したとき、プロジェクトの一覧は変わらない。
 出典：APP_DESIGN.md §7.1、§7.3 FR-MIDI-001
 
 ### REQ-003 原本をバイト列のまま保持する

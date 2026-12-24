@@ -63,7 +63,7 @@ objectTypes:
       sourceId: { type: string, description: 持ち主のプロジェクトの ID と同じ値。 }
       sha256: { type: string, description: 内容の照合に使う。 }
       fileName: { type: string }
-      format: { type: string, enum: [musicxml, mxl, midi], description: 拡張子ではなく中身で判定する。 }
+      format: { type: string, enum: [musicxml, mxl, midi], description: 拡張子ではなく中身で判定する。先頭に mimetype を持つ .mxl も .mlight と取り違えない。 }
       size: { type: integer, unit: bytes }
 
   Score:
