@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { IDBFactory } from "fake-indexeddb";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -166,9 +166,14 @@ describe("EngineService", () => {
   });
 
   test("REQ-006 importScore: rejects an .mxl compressed more than 200 times, and stores nothing", async () => {
-    const bomb = zipSync({ "score.xml": new Uint8Array(1 << 20) });
-    await expect(service.importFile("bomb.mxl", bomb)).rejects.toThrow();
+    const files = unzipSync(testdata("trio.mxl"));
+    const bomb = zipSync({ ...files, "padding.bin": new Uint8Array(1 << 20) });
+    await expectCode(service.importFile("bomb.mxl", bomb), "IMPORT_INVALID_MXL");
     expect(await service.listProjects()).toEqual([]);
+
+    // The same archive without the padding is fine: only the ratio was wrong.
+    await service.importFile("trio.mxl", zipSync(files));
+    expect(await service.listProjects()).toHaveLength(1);
   });
 
   test("REQ-006 openPackage: rejects a package over 50 MiB, and stores nothing", async () => {
