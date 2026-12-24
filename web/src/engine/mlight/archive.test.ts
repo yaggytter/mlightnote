@@ -95,6 +95,14 @@ describe("writeMlight / readMlight", () => {
     expectKind(() => readMlight(data), "NEWER_VERSION");
   });
 
+  test("REQ-042 openPackage: rejects a package that requires an unknown feature", () => {
+    const data = rezip(writeMlight(samplePackage()), (f) => {
+      const m = JSON.parse(new TextDecoder().decode(f["manifest.json"]));
+      return { ...f, "manifest.json": strToU8(JSON.stringify({ ...m, requiredFeatures: [...m.requiredFeatures, "future-notation"] })) };
+    });
+    expectKind(() => readMlight(data), "NEWER_VERSION");
+  });
+
   test("rejects a manifest with unknown fields", () => {
     const data = rezip(writeMlight(samplePackage()), (f) => {
       const m = JSON.parse(new TextDecoder().decode(f["manifest.json"]));
@@ -112,5 +120,15 @@ describe("writeMlight / readMlight", () => {
   test("REQ-042 openPackage: rejects an archive over the size limit before inflating it", () => {
     const data = writeMlight(samplePackage());
     expectKind(() => readMlight(data, { maxEntries: 1000, maxUncompressed: 100, maxRatio: 200 }), "LIMIT_EXCEEDED");
+  });
+
+  test("REQ-042 openPackage: rejects an archive with too many entries", () => {
+    const data = writeMlight(samplePackage());
+    expectKind(() => readMlight(data, { maxEntries: 3, maxUncompressed: 1 << 20, maxRatio: 200 }), "LIMIT_EXCEEDED");
+  });
+
+  test("REQ-042 openPackage: rejects an entry compressed more than 200 times", () => {
+    const data = rezip(writeMlight(samplePackage()), (f) => ({ ...f, "bomb.bin": new Uint8Array(1 << 20) }));
+    expectKind(() => readMlight(data), "LIMIT_EXCEEDED");
   });
 });

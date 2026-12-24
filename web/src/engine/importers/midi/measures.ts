@@ -103,7 +103,8 @@ export function buildMeasures(
       return { start: qs, end: qe, pitch: n.pitch, tieStart: false, tieStop: false };
     });
     if (spec(lane).drums) quantized = drumLengths(quantized, division, gridTicks);
-    for (const n of blockChords(quantized, gridTicks)) {
+    // Straight ends lie on 16ths, so the wider triplet step changes nothing for them.
+    for (const n of blockChords(quantized, Math.max(gridTicks, l.tripletTicks))) {
       let pieces = splitAcrossMeasures(n.start, n.end, measures, l, lane);
       let { tieStart, tieStop } = n;
       if (spec(lane).drums && pieces.length > 1) {

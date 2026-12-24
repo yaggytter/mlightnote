@@ -16,11 +16,11 @@ export interface QNote {
  * Makes a lane writable as one voice: each note stops at the next onset,
  * and notes starting together are cut at every member's end with ties
  * carrying the longer ones — a MusicXML chord must share one duration.
- * Ends within one grid step are the fingers leaving the keys unevenly, not
+ * Ends within one step (a 16th, or a triplet eighth) are the fingers leaving the keys unevenly, not
  * rhythm, so they are first evened out to the longer one.
  */
 // Ontology: actionTypes.importScore (REQ-005, REQ-007)
-export function blockChords(notes: QNote[], gridTicks: number): QNote[] {
+export function blockChords(notes: QNote[], stepTicks: number): QNote[] {
   if (notes.length === 0) return [];
   const sorted = [...notes].sort((a, b) => a.start - b.start);
   const out: QNote[] = [];
@@ -28,7 +28,7 @@ export function blockChords(notes: QNote[], gridTicks: number): QNote[] {
     let j = i;
     while (j < sorted.length && sorted[j].start === sorted[i].start) j++;
     const nextOnset = j < sorted.length ? sorted[j].start : -1;
-    out.push(...splitChord(evenReleases(stopAt(dedupePitches(sorted.slice(i, j)), nextOnset), gridTicks)));
+    out.push(...splitChord(evenReleases(stopAt(dedupePitches(sorted.slice(i, j)), nextOnset), stepTicks)));
     i = j;
   }
   return out;
@@ -48,13 +48,13 @@ function stopAt(chord: QNote[], nextOnset: number): QNote[] {
 }
 
 /** From the longest note down, so a staircase of ends can't chain into one. */
-function evenReleases(chord: QNote[], gridTicks: number): QNote[] {
+function evenReleases(chord: QNote[], stepTicks: number): QNote[] {
   const kept: number[] = [];
   return [...chord]
     .sort((a, b) => b.end - a.end)
     .map((n) => {
       const last = kept[kept.length - 1];
-      if (last !== undefined && last - n.end <= gridTicks) return { ...n, end: last };
+      if (last !== undefined && last - n.end <= stepTicks) return { ...n, end: last };
       kept.push(n.end);
       return n;
     })

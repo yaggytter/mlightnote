@@ -1,10 +1,11 @@
 import "fake-indexeddb/auto";
+import { zipSync } from "fflate";
 import { IDBFactory } from "fake-indexeddb";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 import { IndexedDBStore, openDatabase } from "../storage/db";
-import { REPO_ROOT } from "../testing/golden";
+import { fixtures, goldenRaw, REPO_ROOT } from "../testing/golden";
 import { MAX_IMPORT_BYTES } from "./importing";
 import { EngineService } from "./service";
 
@@ -161,6 +162,19 @@ describe("EngineService", () => {
 
   test("REQ-006 importScore: rejects a file over 50 MiB, and stores nothing", async () => {
     await expectCode(service.importFile("big.xml", new Uint8Array(MAX_IMPORT_BYTES + 1)), "IMPORT_INVALID_UPLOAD");
+    expect(await service.listProjects()).toEqual([]);
+  });
+
+  test("REQ-006 importScore: rejects an .mxl compressed more than 200 times, and stores nothing", async () => {
+    const bomb = zipSync({ "score.xml": new Uint8Array(1 << 20) });
+    await expect(service.importFile("bomb.mxl", bomb)).rejects.toThrow();
+    expect(await service.listProjects()).toEqual([]);
+  });
+
+  test("REQ-006 openPackage: rejects a package over 50 MiB, and stores nothing", async () => {
+    const data = new Uint8Array(MAX_IMPORT_BYTES + 1);
+    data.set(goldenRaw(fixtures().find((f) => goldenRaw(f, "package.mlight"))!, "package.mlight")!);
+    await expectCode(service.importFile("big.mlight", data), "IMPORT_INVALID_UPLOAD");
     expect(await service.listProjects()).toEqual([]);
   });
 

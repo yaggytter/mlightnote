@@ -34,3 +34,22 @@ test("REQ-013 stacked beams leave a visible gap between them", async ({ page }) 
     }
   }
 });
+
+// The fixture's notes in drawing order: 16 sixteenths, 11 in mixed groups,
+// one plain quarter, 8 thirty-seconds, 4 eighths, 2 grace notes.
+test("REQ-013 stems grow with the number of beams, and eighths keep theirs", async ({ page }) => {
+  await importFile(page, FIXTURE);
+  const stems = await page.locator(".score-viewer__canvas svg path.vf-stem").evaluateAll((paths) =>
+    paths.map((p) => {
+      const n = (p.getAttribute("d") ?? "").match(/-?[\d.]+/g)!.map(Number);
+      return Math.abs(n[1] - n[3]);
+    }),
+  );
+  expect(stems).toHaveLength(42);
+  const shortest = (from: number, count: number) => Math.min(...stems.slice(from, from + count));
+
+  // VexFlow draws about 34 for every beamed value.
+  expect(shortest(0, 16)).toBeGreaterThan(38);
+  expect(shortest(28, 8)).toBeGreaterThan(46);
+  expect(shortest(36, 4)).toBeLessThan(35);
+});
