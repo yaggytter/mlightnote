@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { SoundFontDownloadError } from "../../services/audio/soundFontAsset";
 import { HighQualitySynthToggle, type HighQualitySynthControl } from "./HighQualitySynthToggle";
 
 const control = (over: Partial<HighQualitySynthControl> = {}): HighQualitySynthControl => ({
@@ -77,11 +78,15 @@ describe("HighQualitySynthToggle", () => {
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("REQ-022 setHighQualitySynth: says so when loading fails, and turns itself off", async () => {
-    render(<HighQualitySynthToggle control={control({ enable: async () => Promise.reject(new Error("offline")) })} />);
+  it.each([
+    [new SoundFontDownloadError("404"), "ダウンロードできませんでした"],
+    [new Error("no AudioWorklet"), "このブラウザで高音質シンセを開始できませんでした"],
+  ])("REQ-022 setHighQualitySynth: gives the reason when loading fails, and turns itself off (%s)", async (failure, reason) => {
+    render(<HighQualitySynthToggle control={control({ enable: async () => Promise.reject(failure) })} />);
     fireEvent.click(toggle());
     await act(async () => fireEvent.click(accept()));
     expect(screen.getByRole("alert")).toHaveTextContent("内蔵シンセで再生します");
+    expect(screen.getByRole("alert")).toHaveTextContent(reason);
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
   });
 

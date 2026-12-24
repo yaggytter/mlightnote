@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchSoundFont } from "./soundFontAsset";
+import { fetchSoundFont, SoundFontDownloadError } from "./soundFontAsset";
 
 const signal = new AbortController().signal;
 const serve = (files: Record<string, Uint8Array<ArrayBuffer> | null>) =>
@@ -14,6 +14,11 @@ describe("fetchSoundFont", () => {
     const data = await fetchSoundFont({ bytes: 4, urls: ["a", "b"] }, signal, onProgress);
     expect([...new Uint8Array(data)]).toEqual([1, 2, 3, 4]);
     expect(onProgress).toHaveBeenLastCalledWith(1);
+  });
+
+  it("marks every failure as a download failure, so that the app can say so", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    await expect(fetchSoundFont({ bytes: 4, urls: ["a"] }, signal, () => {})).rejects.toBeInstanceOf(SoundFontDownloadError);
   });
 
   it("rejects a missing part and a download of the wrong size", async () => {

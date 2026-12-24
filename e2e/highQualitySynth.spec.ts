@@ -83,7 +83,7 @@ test.describe("high-quality synth", () => {
     expect(await page.evaluate(() => (window as unknown as { oscillators: { count: number } }).oscillators.count)).toBe(0);
 
     await page.getByRole("button", { name: "停止", exact: true }).click();
-    await page.waitForTimeout(1500); // the reverb dies away
+    await page.waitForTimeout(300); // audio already handed to the output
     expect(await outputPeak(page, 200)).toBeLessThan(0.002);
     expect(external).toEqual([]);
     expect(errors).toEqual([]);

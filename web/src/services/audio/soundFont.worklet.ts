@@ -68,6 +68,8 @@ class PartProcessor extends AudioWorkletProcessor {
   private readonly channel: number;
   private program = -1;
   private silencing = false;
+  /** After silencing: the reverb still decays inside, but is not heard. */
+  private muted = false;
   private soundsUntil = 0;
 
   constructor(options: { processorOptions: PartOptions }) {
@@ -101,6 +103,8 @@ class PartProcessor extends AudioWorkletProcessor {
     for (const key of off) this.synth.midiNoteOff(this.channel, key);
     for (const note of on) this.start(note);
     this.synth.render(output);
+    if (on.length > 0) this.muted = false;
+    if (this.muted) for (const samples of output) samples.fill(0);
     return true;
   }
 
@@ -120,6 +124,7 @@ class PartProcessor extends AudioWorkletProcessor {
     }
     this.synth.midiAllSoundsOff(this.channel);
     this.silencing = false;
+    this.muted = true;
   }
 }
 

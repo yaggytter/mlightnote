@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SoundFontDownloadError } from "../../services/audio/soundFontAsset";
 import { Icon } from "../../shared/ui/Icon";
 
 const BYTES_PER_MB = 1_000_000;
@@ -13,6 +14,12 @@ export interface HighQualitySynthControl {
 }
 
 type ToggleState = { kind: "off" } | { kind: "loading"; percent: number } | { kind: "on" };
+
+function failureReason(e: unknown): string {
+  return e instanceof SoundFontDownloadError
+    ? "音源をダウンロードできませんでした。通信状態を確認してください。"
+    : "このブラウザで高音質シンセを開始できませんでした。";
+}
 
 // Ontology: actionTypes.setHighQualitySynth (REQ-022, REQ-023)
 export function HighQualitySynthToggle({ control }: { control: HighQualitySynthControl }) {
@@ -33,10 +40,10 @@ export function HighQualitySynthToggle({ control }: { control: HighQualitySynthC
         if (attempt.current === mine) setState({ kind: "loading", percent: Math.floor(ratio * 100) });
       });
       if (attempt.current === mine) setState({ kind: enabled ? "on" : "off" });
-    } catch {
+    } catch (e) {
       if (attempt.current !== mine) return;
       setState({ kind: "off" });
-      setError("高音質シンセを読み込めませんでした。内蔵シンセで再生します。");
+      setError(`${failureReason(e)}内蔵シンセで再生します。`);
     }
   };
 

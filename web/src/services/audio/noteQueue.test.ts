@@ -27,6 +27,16 @@ describe("NoteQueue", () => {
     expect(queue.takeUntil(4.5).off).toEqual([60]);
   });
 
+  it("holds a unison that starts together until its longer note ends, in either order", () => {
+    for (const ends of [[2, 1], [1, 2]]) {
+      const queue = new NoteQueue();
+      for (const endAt of ends) queue.add(note(0, endAt));
+      queue.takeUntil(0.5);
+      expect(queue.takeUntil(1.5).off).toEqual([]);
+      expect(queue.takeUntil(2.5).off).toEqual([60]);
+    }
+  });
+
   it("forgets everything when cleared", () => {
     const queue = new NoteQueue();
     queue.add(note(0, 2));
