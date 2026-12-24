@@ -105,15 +105,10 @@ export function splitDrumLanes(notes: RawNote[]): Map<number, RawNote[]> {
 /** A drum hit lasts until the lane's next hit, at most one beat. */
 export function drumLengths(notes: QNote[], beat: number, grid: number): QNote[] {
   const out = [...notes].sort((a, b) => a.start - b.start).map((n) => ({ ...n }));
-  for (let i = 0; i < out.length; i++) {
-    let end = out[i].start + beat;
-    for (let j = i + 1; j < out.length; j++) {
-      if (out[j].start > out[i].start) {
-        end = Math.min(end, out[j].start);
-        break;
-      }
-    }
-    out[i].end = Math.max(end, out[i].start + grid);
+  let next = Infinity; // the first onset after the current one, walking back
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (i + 1 < out.length && out[i + 1].start > out[i].start) next = out[i + 1].start;
+    out[i].end = Math.max(Math.min(out[i].start + beat, next), out[i].start + grid);
   }
   return out;
 }

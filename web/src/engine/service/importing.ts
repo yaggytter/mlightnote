@@ -1,6 +1,7 @@
 import type { CanonicalScore, ImportReport } from "../domain/types";
 import { parseMIDI } from "../importers/midi/smf";
 import { transcribe } from "../importers/midi/transcribe";
+import { checkScore } from "../domain/validate";
 import { extractMXL, looksLikeMXL } from "../importers/musicxml/mxl";
 import { parseMusicXML } from "../importers/musicxml/parser";
 import { looksLikeMlight, MLIGHT_MIME_TYPE } from "../mlight/archive";
@@ -43,6 +44,12 @@ export interface Parsed {
   report: ImportReport;
 }
 
+/** Values a file may hold but no real score does must not reach the app (REQ-008). */
+function checked(parsed: Parsed): Parsed {
+  checkScore(parsed.score);
+  return parsed;
+}
+
 export function parseScore(mediaType: string, data: Uint8Array): Parsed {
   if (mediaType === MEDIA_MIDI) return parseMidi(data);
   let xml = data;
@@ -54,7 +61,7 @@ export function parseScore(mediaType: string, data: Uint8Array): Parsed {
     }
   }
   try {
-    return parseMusicXML(decodeXMLBytes(xml));
+    return checked(parseMusicXML(decodeXMLBytes(xml)));
   } catch {
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MusicXMLを解析できませんでした。ファイルが壊れているか、対応していない構造の可能性があります。");
   }
@@ -77,7 +84,7 @@ function parseMidi(data: Uint8Array): Parsed {
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIファイルを解析できませんでした。ファイルが壊れている可能性があります。");
   }
   try {
-    return transcribe(file);
+    return checked(transcribe(file));
   } catch {
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIから譜面を採譜できませんでした。");
   }

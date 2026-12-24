@@ -19,6 +19,8 @@ export interface XElement {
 export class XMLError extends Error {}
 
 const MAX_DEPTH = 256;
+/** Elements, attributes and CDATA sections: a few hundred bytes of memory each. */
+const MAX_NODES = 4_000_000;
 
 function localName(qname: string): string {
   const i = qname.indexOf(":");
@@ -26,11 +28,17 @@ function localName(qname: string): string {
 }
 
 /** Parses a whole document; returns its root element. */
-export function parseXML(text: string): XElement {
+export function parseXML(text: string, maxNodes = MAX_NODES): XElement {
   const parser = new SaxesParser({ xmlns: false });
   const stack: XElement[] = [];
   let root: XElement | null = null;
+  let nodes = 0;
+  const countNode = () => {
+    if (++nodes > maxNodes) throw new XMLError("xml: too many elements");
+  };
+  parser.on("attribute", countNode);
   parser.on("opentag", (tag) => {
+    countNode();
     if (stack.length >= MAX_DEPTH) throw new XMLError("xml: document nested too deeply");
     const attrs: Record<string, string> = {};
     for (const [k, v] of Object.entries(tag.attributes as Record<string, string>)) attrs[localName(k)] = v;
@@ -43,7 +51,10 @@ export function parseXML(text: string): XElement {
     if (stack.length > 0) stack[stack.length - 1].children.push(t);
   };
   parser.on("text", onText);
-  parser.on("cdata", onText);
+  parser.on("cdata", (t) => {
+    countNode();
+    onText(t);
+  });
   parser.on("closetag", () => {
     stack.pop();
   });

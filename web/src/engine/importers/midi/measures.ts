@@ -17,6 +17,24 @@ export interface MeasureInfo {
 
 /** Guards the browser against absurdly long (malformed) files. */
 const MAX_MEASURES = 20000;
+/** Across all parts, counting a long measure once per whole note: each is notes or rests to build. */
+const MAX_TOTAL_MEASURES = 200_000;
+
+export function checkTotalLength(measures: MeasureInfo[], parts: number, division: number): void {
+  const wholeNotes = measures[measures.length - 1].endTick / (division * 4);
+  if (Math.max(measures.length, wholeNotes) * parts > MAX_TOTAL_MEASURES) throw new MIDIError("midi: file is too long to transcribe");
+}
+
+/** The measure holding a tick, or -1 past the end. */
+export function measureAt(measures: MeasureInfo[], tick: number): number {
+  let lo = 0;
+  for (let hi = measures.length - 1; lo < hi; ) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measures[mid].startTick <= tick) lo = mid;
+    else hi = mid - 1;
+  }
+  return tick >= measures[lo].startTick && tick < measures[lo].endTick ? lo : -1;
+}
 
 export function collectTimeSignatures(file: MIDIFile): { tick: number; num: number; den: number }[] {
   const out = file.tracks.flatMap((tr) => tr.events.filter((e) => e.kind === EventKind.TimeSignature).map((e) => ({ tick: e.tick, num: e.timeSigNum, den: e.timeSigDen })));

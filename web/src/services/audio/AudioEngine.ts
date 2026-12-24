@@ -65,7 +65,7 @@ export function effectiveGain(mix: PartMix | undefined, anySolo: boolean): numbe
   if (!mix) return anySolo ? 0 : 1;
   if (mix.muted) return 0;
   if (anySolo && !mix.solo) return 0;
-  return mix.volume;
+  return Math.min(1, Math.max(0, mix.volume)); // never louder than the fader allows
 }
 
 // Ontology: objectTypes.PlaybackSession (REQ-020, REQ-021)

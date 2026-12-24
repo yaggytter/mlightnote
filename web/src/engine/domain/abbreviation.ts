@@ -109,6 +109,7 @@ const PARENTHESISED = /\s*[(（][^)）]*[)）]/g;
 const TRAILING_NUMBER = /\s+(\d+)$/;
 const KEY_QUALIFIER = /\s+in\s+([A-G][♭♯b#]?)/i;
 const MAX_FALLBACK_RUNES = 5;
+const MAX_NAME_LENGTH = 500;
 
 /**
  * A short part label from a part name, used when the source gave none:
@@ -116,7 +117,8 @@ const MAX_FALLBACK_RUNES = 5;
  * "ドラム" → "Dr.". Unknown names are shortened to their first letters.
  */
 export function autoAbbreviation(name: string): string {
-  let base = name.replace(PARENTHESISED, "").trim();
+  // The patterns below take quadratic time on long runs of spaces or brackets.
+  let base = name.slice(0, MAX_NAME_LENGTH).replace(PARENTHESISED, "").trim();
   if (!base) return "";
   let num = "";
   const n = TRAILING_NUMBER.exec(base);

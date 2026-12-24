@@ -1,9 +1,9 @@
 import { newID } from "../../domain/ids";
 import { rat } from "../../domain/rational";
-import { emptyInstrument, emptyMetadata, type CanonicalScore, type ClefSpec, type ImportReport, type ImportWarning, type InstrumentDefinition, type Part } from "../../domain/types";
+import { emptyInstrument, emptyMetadata, type CanonicalScore, type ClefSpec, type Direction, type ImportReport, type ImportWarning, type InstrumentDefinition, type Part } from "../../domain/types";
 import { GM_PROGRAM_NAMES } from "../../../shared/gm";
 import { detectKey, type Key } from "./key";
-import { buildMeasures, collectTimeSignatures, computeMeasureBoundaries, type MeasureInfo } from "./measures";
+import { buildMeasures, checkTotalLength, collectTimeSignatures, computeMeasureBoundaries, measureAt, type MeasureInfo } from "./measures";
 import { pairNotes, type RawNote } from "./notes";
 import { EventKind, MIDIError, type MIDIEvent, type MIDIFile } from "./smf";
 import { DRUM_LANES, splitDrumLanes, type LaneSpec } from "./voicing";
@@ -42,6 +42,7 @@ export function transcribe(file: MIDIFile): { score: CanonicalScore; report: Imp
   const warnings: ImportWarning[] = [];
   const sources = noteSources(file);
   if (sources.length === 0) throw new MIDIError("midi: no note-on events found in any track");
+  checkTotalLength(boundaries, sources.length, file.division);
 
   const allNotes = sources.filter((s) => !isPercussion(s)).flatMap((s) => s.notes);
   let key: Key | null = null;
@@ -86,28 +87,27 @@ export function transcribe(file: MIDIFile): { score: CanonicalScore; report: Imp
 /** Tempo meta events become metronome directions on every part. */
 function addTempoDirections(part: Part, file: MIDIFile, measures: MeasureInfo[]): void {
   const partMeasures = part.Measures ?? [];
+  const added = new Map<number, Direction[]>();
   for (const tr of file.tracks) {
     for (const e of tr.events) {
       if (e.kind !== EventKind.Tempo || e.tempoUSPQ <= 0) continue;
-      const mi = measures.findIndex((m) => e.tick >= m.startTick && e.tick < m.endTick);
+      const mi = measureAt(measures, e.tick);
       if (mi < 0 || mi >= partMeasures.length) continue;
       const bpm = 60_000_000 / e.tempoUSPQ;
-      const m = partMeasures[mi];
-      m.Directions = [
-        ...(m.Directions ?? []),
-        {
-          ID: newID(),
-          Start: rat(e.tick - measures[mi].startTick, file.division),
-          Staff: 1,
-          Type: "metronome",
-          Text: "",
-          Placement: "above",
-          BeatUnit: "quarter",
-          PerMinute: Math.trunc(bpm * 100 + 0.5) / 100,
-        },
-      ];
+      if (!added.has(mi)) added.set(mi, []);
+      added.get(mi)!.push({
+        ID: newID(),
+        Start: rat(e.tick - measures[mi].startTick, file.division),
+        Staff: 1,
+        Type: "metronome",
+        Text: "",
+        Placement: "above",
+        BeatUnit: "quarter",
+        PerMinute: Math.trunc(bpm * 100 + 0.5) / 100,
+      });
     }
   }
+  for (const [mi, directions] of added) partMeasures[mi].Directions = [...(partMeasures[mi].Directions ?? []), ...directions];
 }
 
 function fileEndTick(file: MIDIFile): number {

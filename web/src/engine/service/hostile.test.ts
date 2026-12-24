@@ -1,0 +1,167 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, test } from "vitest";
+import { autoAbbreviation } from "../domain/abbreviation";
+import { transposeFifths } from "../domain/pitch";
+import { esc } from "../exporters/displayxml/generator";
+import { readMlight, writeMlight, type MlightPackage } from "../mlight/archive";
+import { generatePlan, MAX_CLICKS } from "../playback/plan";
+import { IndexedDBStore, openDatabase } from "../storage/db";
+import { fixtures, goldenRaw } from "../testing/golden";
+import { parseXML } from "../xml/tree";
+import { parseScore, MEDIA_MIDI, MEDIA_MUSICXML } from "./importing";
+import { EngineService } from "./service";
+
+// Small files that used to hang the browser, exhaust its memory, or leave
+// the app blank (APP_DESIGN.md §16).
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const expectCode = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code });
+
+const musicXML = (attributes: string, note = "") => `<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions>${attributes}</attributes>
+  <note>${note || "<pitch><step>C</step><octave>4</octave></pitch>"}<duration>4</duration><type>whole</type></note></measure></part>
+</score-partwise>`;
+
+let service: EngineService;
+let store: IndexedDBStore;
+beforeEach(async () => {
+  store = new IndexedDBStore(await openDatabase(new IDBFactory()));
+  service = new EngineService(store);
+});
+
+// Ontology: actionTypes.importScore
+describe("hostile MusicXML and MIDI", () => {
+  test.each([
+    ["beats", musicXML("<time><beats>1000000</beats><beat-type>4</beat-type></time>")],
+    ["beat-type", musicXML("<time><beats>4</beats><beat-type>1000000</beat-type></time>")],
+    ["fifths", musicXML("<key><fifths>99999999999999999999</fifths></key>")],
+    ["staves", musicXML("<staves>100000000</staves>")],
+    ["octave", musicXML("", "<pitch><step>C</step><octave>100000000</octave></pitch>")],
+    ["dots", musicXML("", `<pitch><step>C</step><octave>4</octave></pitch>${"<dot/>".repeat(50)}`)],
+  ])("REQ-008 importScore: rejects absurd %s, and stores nothing", async (_name, xml) => {
+    await expectCode(service.importFile("x.musicxml", bytes(xml)), "IMPORT_PARSE_FAILED");
+    expect(await service.listProjects()).toEqual([]);
+  });
+
+  test("REQ-008 importScore: accepts unusual but real values", async () => {
+    const xml = musicXML("<key><fifths>-7</fifths></key><time><beats>21</beats><beat-type>16</beat-type></time><staves>4</staves>", "<pitch><step>C</step><octave>9</octave></pitch>");
+    await expect(service.importFile("x.musicxml", bytes(xml))).resolves.toBeTruthy();
+  });
+
+  test("REQ-008 importScore: rejects XML with too many elements and attributes", () => {
+    expect(() => parseXML(`<a>${"<b/>".repeat(60)}</a>`, 50)).toThrow(/too many/);
+    expect(() => parseXML(`<a ${Array.from({ length: 60 }, (_, i) => `x${i}=""`).join(" ")}/>`, 50)).toThrow(/too many/);
+    expect(() => parseXML(`<a>${"<b/>".repeat(40)}</a>`, 50)).not.toThrow();
+  });
+
+  test("REQ-008 importScore: rejects a tiny MIDI that would fill millions of measures' worth of rests", () => {
+    // 255/1 time, one note 8,000 measures later.
+    const file = smf(24, [
+      [0x00, 0xff, 0x58, 0x04, 255, 0, 24, 8],
+      [...vlq(8_000 * 255 * 4 * 24), 0x90, 60, 64],
+      [0x10, 0x80, 60, 0],
+      [0x00, 0xff, 0x2f, 0x00],
+    ]);
+    expect(() => parseScore(MEDIA_MIDI, file)).toThrow(/採譜できませんでした/); // read, but too long to transcribe
+  });
+
+  test("tens of thousands of tempo changes import in reasonable time", () => {
+    const events = [[0x00, 0x90, 60, 64], [0x10, 0x80, 60, 0]];
+    for (let i = 0; i < 40_000; i++) events.push([0x01, 0xff, 0x51, 0x03, 7, 0xa1, 0x20]);
+    const started = performance.now();
+    parseScore(MEDIA_MIDI, smf(480, [...events, [0x00, 0xff, 0x2f, 0x00]]));
+    expect(performance.now() - started).toBeLessThan(3000); // 14 s before
+  });
+});
+
+// Ontology: actionTypes.openPackage
+describe("hostile .mlight content", () => {
+  const golden = () => readMlight(goldenRaw(fixtures().find((f) => goldenRaw(f, "package.mlight"))!, "package.mlight")!);
+  const repack = (change: (p: MlightPackage) => unknown) => {
+    const pkg = structuredClone(golden());
+    change(pkg);
+    return writeMlight(pkg);
+  };
+  const firstPart = (p: MlightPackage) => p.score.Parts![0];
+
+  test.each<[string, (p: MlightPackage) => unknown]>([
+    ["an object as the title", (p) => Object.assign(p.overlay.metadata, { title: { a: 1 } })],
+    ["a number as the source name", (p) => Object.assign(p.source, { filename: 123 })],
+    ["an object as a warning message", (p) => (p.report = { Warnings: [{ Message: { a: 1 } }] } as never)],
+    ["a volume of 1000", (p) => (p.overlay.parts = { [firstPart(p).ID]: { volume: 1000 } })],
+    ["a text pan", (p) => (p.overlay.parts = { [firstPart(p).ID]: { pan: "x" } } as never)],
+    ["the same part twice in the order", (p) => (p.overlay.partOrder = [firstPart(p).ID, firstPart(p).ID])],
+    ["markup in a numeric field", (p) => (firstPart(p).Measures![0].AttributeChanges = [{ Divisions: 1, Key: null, Time: { Beats: "<x/>", BeatType: 4 }, Clefs: null, StaffCount: 1, Transpose: null }] as never)],
+    ["a missing instrument", (p) => delete (firstPart(p) as Partial<ReturnType<typeof firstPart>>).Instrument],
+  ])("REQ-042 openPackage: rejects %s, and stores nothing", async (_name, change) => {
+    await expectCode(service.importFile("x.mlight", repack(change)), "PACKAGE_CORRUPT");
+    expect(await service.listProjects()).toEqual([]);
+  });
+
+  test.each<[string, object]>([
+    ["a duration with a zero denominator", { Duration: { numerator: 1, denominator: 0 } }],
+    ["a billion dots", { Dots: 1e9 }],
+  ])("REQ-008 openPackage: rejects %s", async (_name, fields) => {
+    const data = repack((p) => Object.assign(firstPart(p).Measures![0].Voices![0].Events![0], fields));
+    await expectCode(service.importFile("x.mlight", data), "PACKAGE_CORRUPT");
+  });
+
+  test("REQ-042 openPackage: still opens an untouched package", async () => {
+    await expect(service.importFile("x.mlight", repack(() => {}))).resolves.toBeTruthy();
+  });
+});
+
+// Ontology: actionTypes.deleteProject
+test("REQ-043 deleteProject: a project whose stored summary is damaged can be listed and deleted", async () => {
+  const { id } = await service.importFile("x.musicxml", bytes(musicXML("")));
+  await store.run("readwrite", async (tx) => {
+    const meta = (await tx.getMeta(id))!;
+    await tx.putMeta({ ...meta, title: { a: 1 }, sourceName: 123 } as never);
+  });
+
+  const [listed] = await service.listProjects();
+  expect([typeof listed.title, typeof listed.sourceName]).toEqual(["string", "string"]);
+  await service.deleteProject(id);
+  expect(await service.listProjects()).toEqual([]);
+});
+
+describe("work that must stay bounded", () => {
+  test("transposing a key signature of any size ends", () => {
+    expect(transposeFifths(1e20, 2)).toBeLessThanOrEqual(1e20);
+    expect(transposeFifths(5, 2)).toBe(7);
+    expect(transposeFifths(7, 2)).toBe(-3);
+    expect(transposeFifths(-20, 0)).toBe(4);
+  });
+
+  test("the metronome stops adding clicks at a limit", () => {
+    const { score } = parseScore(MEDIA_MUSICXML, bytes(musicXML("<time><beats>4</beats><beat-type>4</beat-type></time>")));
+    score.Parts![0].Measures![0].AttributeChanges![0].Time = { Beats: MAX_CLICKS * 2, BeatType: 4 };
+    expect(generatePlan(score).clicks).toHaveLength(MAX_CLICKS);
+  });
+
+  test("a long part name abbreviates quickly", () => {
+    const started = performance.now();
+    autoAbbreviation(`a${" ".repeat(20_000)}x`);
+    autoAbbreviation("(".repeat(20_000));
+    expect(performance.now() - started).toBeLessThan(100); // about 1 s before
+  });
+
+  test("text that XML forbids is dropped from the display score", () => {
+    expect(esc("a\u0001b\ud800c\t<😀>")).toBe("abc\t&lt;😀&gt;");
+  });
+});
+
+function vlq(n: number): number[] {
+  const out = [n & 0x7f];
+  for (n >>>= 7; n > 0; n >>>= 7) out.unshift((n & 0x7f) | 0x80);
+  return out;
+}
+
+/** A Format 0 file with one track. */
+function smf(division: number, events: number[][]): Uint8Array {
+  const track = events.flat();
+  const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  return new Uint8Array([...bytes("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, division >> 8, division & 255, ...bytes("MTrk"), ...u32(track.length), ...track]);
+}

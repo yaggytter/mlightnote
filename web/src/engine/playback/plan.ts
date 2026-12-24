@@ -42,7 +42,12 @@ export interface Plan {
 interface TempoSegment {
   startQuarter: number;
   secondsPerBeat: number;
+  /** The time at which it starts. */
+  startSeconds: number;
 }
+
+/** More than any song's beats; keeps an absurd time signature from filling memory. */
+export const MAX_CLICKS = 200_000;
 
 const TIE_EPSILON = 1e-6;
 
@@ -56,14 +61,14 @@ export function generatePlan(score: CanonicalScore): Plan {
   const marks = tempoMarks(score);
 
   const starts: number[] = [];
-  const segments: TempoSegment[] = [{ startQuarter: 0, secondsPerBeat: 60 / DEFAULT_TEMPO_BPM }];
+  const tempos: Omit<TempoSegment, "startSeconds">[] = [{ startQuarter: 0, secondsPerBeat: 60 / DEFAULT_TEMPO_BPM }];
   let quarter = 0;
   order.forEach((mi, k) => {
     starts[k] = quarter;
-    for (const t of marks[mi]) segments.push({ startQuarter: quarter + t.offset, secondsPerBeat: 60 / t.bpm });
+    for (const t of marks[mi]) tempos.push({ startQuarter: quarter + t.offset, secondsPerBeat: 60 / t.bpm });
     quarter += lengths[mi];
   });
-  segments.sort((a, b) => a.startQuarter - b.startQuarter);
+  const segments = timeSegments(tempos.sort((a, b) => a.startQuarter - b.startQuarter));
 
   const clicks: Click[] = [];
   const measures: MeasureTiming[] = [];
@@ -211,23 +216,32 @@ function beatLengths(part: Part): number[] {
 
 function appendClicks(clicks: Click[], start: number, end: number, beat: number, segments: TempoSegment[]): void {
   const epsilon = 1e-9;
-  for (let q = start, n = 0; q < end - epsilon; n++, q = start + n * beat) {
+  for (let q = start, n = 0; q < end - epsilon && clicks.length < MAX_CLICKS; n++, q = start + n * beat) {
     const c: Click = { seconds: quarterToSeconds(q, segments) };
     if (n === 0) c.accent = true;
     clicks.push(c);
   }
 }
 
+/** Adds up each segment's start once, in order, instead of for every note. */
+function timeSegments(sorted: Omit<TempoSegment, "startSeconds">[]): TempoSegment[] {
+  let startSeconds = 0;
+  return sorted.map((seg, i) => {
+    const prev = sorted[i - 1];
+    if (prev) startSeconds += (seg.startQuarter - prev.startQuarter) * prev.secondsPerBeat;
+    return { ...seg, startSeconds };
+  });
+}
+
 function quarterToSeconds(position: number, segments: TempoSegment[]): number {
   if (position <= 0 || segments.length === 0) return 0;
-  let seconds = 0;
-  segments.forEach((seg, i) => {
-    let segEnd = i + 1 < segments.length ? segments[i + 1].startQuarter : position;
-    if (segEnd > position) segEnd = position;
-    if (segEnd <= seg.startQuarter) return;
-    seconds += (segEnd - seg.startQuarter) * seg.secondsPerBeat;
-  });
-  return seconds;
+  let lo = 0; // the last segment that starts before position
+  for (let hi = segments.length - 1; lo < hi; ) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (segments[mid].startQuarter < position) lo = mid;
+    else hi = mid - 1;
+  }
+  return segments[lo].startSeconds + Math.max(0, position - segments[lo].startQuarter) * segments[lo].secondsPerBeat;
 }
 
 // ---- dynamics and articulation ----

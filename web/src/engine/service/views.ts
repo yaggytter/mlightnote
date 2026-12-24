@@ -78,8 +78,10 @@ export interface ReportDTO {
   warnings: WarningDTO[];
 }
 
+/** Never fails on a damaged row: the list is the only way to delete it. */
 export function projectSummary(p: ProjectMeta): ProjectSummaryDTO {
-  return { id: p.id, title: p.title, sourceName: p.sourceName, sha256: p.sha256, size: p.size, createdAt: p.createdAt, warningCount: p.warningCount };
+  const text = (v: unknown) => (typeof v === "string" ? v : "（読めない情報）");
+  return { id: p.id, title: text(p.title), sourceName: text(p.sourceName), sha256: p.sha256, size: p.size, createdAt: p.createdAt, warningCount: p.warningCount };
 }
 
 export function stateDTO(id: string, score: CanonicalScore, state: State): ProjectStateDTO {
