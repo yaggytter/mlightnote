@@ -14,6 +14,7 @@ requirements:
   REQ-005: { title: MIDI を採譜して楽譜にする, source: requirements.md }
   REQ-006: { title: 大きすぎるファイルを拒否する, source: requirements.md }
   REQ-007: { title: MIDI の和音を離鍵のわずかなずれで細切れにしない, source: requirements.md }
+  REQ-008: { title: 極端な値や量でアプリを止めるファイルを拒否する, source: requirements.md }
   REQ-010: { title: フルスコア、1パート、任意の複数パートを表示する, source: requirements.md }
   REQ-011: { title: 記譜音と実音を切り替える, source: requirements.md }
   REQ-012: { title: プレビューと同じページ構成で印刷する, source: requirements.md }
@@ -216,7 +217,7 @@ actionTypes:
   importScore:
     displayName: 楽譜ファイルを読み込む
     description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、揃えたあとの離鍵の差が16分音符1つ（3連の拍は3連8分1つ）以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う。同じファイルを読み込んでも別のプロジェクトになる。
-    requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, NFR-002]
+    requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, NFR-002]
     parameters:
       projectId: { type: string, required: true, description: 新しく作る ID。 }
       fileName: { type: string, required: true }
@@ -237,11 +238,13 @@ actionTypes:
         requirements: [REQ-006]
       - description: 中身が対応する形式（score-partwise の MusicXML、.mxl、SMF Format 0/1 で PPQ の MIDI）で、最後まで解析できること。
         requirements: [REQ-002]
+      - description: 拍子・調号・段・オクターブ・付点・長さが REQ-008 の範囲内で、XML の要素数と MIDI から作る小節数が上限以下であること。
+        requirements: [REQ-008]
 
   openPackage:
     displayName: .mlight を開く
     description: .mlight から新しいプロジェクトを作る。楽譜、編集内容、警告、原本を引き継ぎ、元に戻す履歴は空から始める。以前の版で保存したファイルも開ける。
-    requirements: [REQ-006, REQ-041, REQ-042, NFR-002, NFR-003]
+    requirements: [REQ-006, REQ-008, REQ-041, REQ-042, NFR-002, NFR-003]
     parameters:
       package: { type: objectRef, objectType: ProjectPackage, required: true }
       projectId: { type: string, required: true, description: 新しく作る ID。パッケージの中の ID は使わない。 }
@@ -252,6 +255,10 @@ actionTypes:
         requirements: [REQ-006]
       - description: 目録に無いエントリ、サイズや SHA-256 の不一致、読めない内容が無いこと。
         requirements: [REQ-042]
+      - description: 楽譜、編集内容、警告、原本の情報の型が正しく、編集値が updatePart の範囲内で、パートの並びに重複が無いこと。
+        requirements: [REQ-042]
+      - description: 楽譜の値が REQ-008 の範囲内であること。
+        requirements: [REQ-008]
       - description: 危険なパスを含まず、ZIP の上限（展開後 200 MiB、1,000 エントリ、圧縮率 200 倍）を超えないこと。
         requirements: [REQ-042]
       - description: このアプリが知らない必須機能を必要とせず、メジャー版がこのアプリと同じであること。
@@ -549,7 +556,7 @@ actionTypes:
 
   setMetronome:
     displayName: メトロノームを切り替える
-    description: 拍ごとにクリックを鳴らす。小節の頭は高い音にする。
+    description: 拍ごとにクリックを鳴らす（20 万回まで）。小節の頭は高い音にする。
     requirements: [REQ-021]
     parameters:
       session: { type: objectRef, objectType: PlaybackSession, required: true }
