@@ -255,7 +255,7 @@ actionTypes:
         requirements: [REQ-006]
       - description: 目録に無いエントリ、サイズや SHA-256 の不一致、読めない内容が無いこと。
         requirements: [REQ-042]
-      - description: 楽譜、編集内容、警告、原本の情報の型が正しく、編集値が updatePart の範囲内で、パートの並びに重複が無いこと。
+      - description: 楽譜、編集内容、警告、原本の情報の型が正しく、数値の編集値（移調を含む）が updatePart の範囲内で、パートの並びに重複が無いこと。
         requirements: [REQ-042]
       - description: 楽譜の値が REQ-008 の範囲内であること。
         requirements: [REQ-008]
