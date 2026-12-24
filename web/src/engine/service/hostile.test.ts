@@ -177,7 +177,7 @@ describe("work that must stay bounded", () => {
 
   test("thousands of short parts beside a long one stay fast to open", () => {
     const measure = '<measure number="1" implicit="yes"/>';
-    const xml = `<score-partwise><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${measure.repeat(50_000)}</part>${`<part id="P1">${measure}</part>`.repeat(5000)}</score-partwise>`;
+    const xml = `<score-partwise><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${measure.repeat(100_000)}</part>${`<part id="P1">${measure}</part>`.repeat(10_000)}</score-partwise>`;
     const { score } = parseScore(MEDIA_MUSICXML, bytes(xml));
 
     const started = performance.now();
