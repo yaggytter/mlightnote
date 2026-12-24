@@ -19,11 +19,28 @@ const leadsOn = (beam: string) => beam === "begin" || beam === "continue";
 const isSixteenth = (e: ScoreEvent) =>
   e.Kind === EVENT_NOTE && e.NoteType === "16th" && !e.TimeModification && e.Beams?.length === SIXTEENTH_BEAMS;
 
-/** Where the measure's first beat starts: a pickup's beats count back from its end. */
-function firstBeat(m: Measure): number {
-  if (!m.Implicit) return 0;
-  const length = (m.Voices ?? []).flatMap((v) => v.Events ?? []).reduce((end, e) => Math.max(end, endOf(e)), 0);
-  return length % 1;
+/** The part of a beat in x, without the rounding noise next to a whole beat. */
+function beatFraction(x: number): number {
+  const fraction = x - Math.floor(x + EPSILON);
+  return fraction < EPSILON ? 0 : fraction;
+}
+
+const lengthOf = (m: Measure) =>
+  (m.Voices ?? []).reduce((end, v) => (v.Events ?? []).reduce((max, e) => Math.max(max, endOf(e)), end), 0);
+
+/**
+ * Where each measure's first beat starts. A numbered measure starts on one;
+ * a pickup's beats count back from its end; any other implicit measure (the
+ * rest of a bar that a repeat divides) goes on from the measure before.
+ */
+function firstBeats(measures: Measure[]): number[] {
+  let next = 0;
+  return measures.map((m, i) => {
+    const length = lengthOf(m);
+    const phase = !m.Implicit ? 0 : i === 0 ? beatFraction(length) : next;
+    next = beatFraction(phase - length);
+    return phase;
+  });
 }
 
 /** Whether b follows a without a gap, in the same beat and under the same first beam. */
@@ -52,11 +69,11 @@ function joinVoice(voice: Voice, phase: number): Voice {
 
 /** The measures of one part, with the 16ths of a beat under an unbroken second beam. */
 export function withWholeBeats(measures: Measure[]): Measure[] {
+  const phases = firstBeats(measures);
   let beatType = QUARTER;
-  return measures.map((m) => {
+  return measures.map((m, i) => {
     for (const a of m.AttributeChanges ?? []) if (a.Time) beatType = a.Time.BeatType;
     if (beatType !== QUARTER || !m.Voices) return m;
-    const phase = firstBeat(m);
-    return { ...m, Voices: m.Voices.map((v) => joinVoice(v, phase)) };
+    return { ...m, Voices: m.Voices.map((v) => joinVoice(v, phases[i])) };
   });
 }

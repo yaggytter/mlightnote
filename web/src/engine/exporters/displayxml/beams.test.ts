@@ -78,6 +78,25 @@ test("REQ-015 counts a pickup's beats back from its end", () => {
   expect(shown(run(beams), [4, 4], true)).toEqual(["begin", "continue", "end", ...JOINED]);
 });
 
+test("REQ-015 counts a short later measure on from the one before", () => {
+  const quarter = { Beams: null, NoteType: "quarter", Duration: rat(1) };
+  const full = measure(run(["", "", "", ""], rat(0), quarter));
+  const [half] = run([""], rat(1), { ...quarter, NoteType: "eighth", Duration: rat(1, 2) });
+  // Ends in the middle of a beat, but starts on one.
+  const cut = measure([...run(SPLIT), half], null, true);
+  const [rest] = run([""], rat(0), { ...quarter, NoteType: "eighth", Duration: rat(1, 2) });
+  // The other half of the bar: its first beat is already half over.
+  const remainder = measure([rest, ...run(SPLIT, rat(1, 2))], null, true);
+  const after = withWholeBeats([full, cut, remainder]).slice(1).map((m) => secondBeams(m).filter(Boolean));
+  expect(after).toEqual([JOINED, JOINED]);
+});
+
+test("REQ-015 keeps a break on the beat in a short last measure", () => {
+  const full = measure(run(["", "", "", ""], rat(0), { Beams: null, NoteType: "quarter", Duration: rat(1) }));
+  const last = measure(run(SPLIT, rat(1, 2)), null, true);
+  expect(secondBeams(withWholeBeats([full, last])[1])).toEqual(SPLIT);
+});
+
 test("REQ-015 looks past chord members and grace notes", () => {
   const [a, b, c, d] = run(SPLIT);
   const member = { ...b, Chord: true, Beams: null };
