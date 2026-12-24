@@ -45,7 +45,7 @@ objectTypes:
     titleProperty: title
     properties:
       projectId: { type: string, description: 読み込むたびに新しく作る。.mlight に入っている ID は使わない。 }
-      title: { type: string, description: 一覧に出す曲名。編集した曲名に追従する。 }
+      title: { type: string, description: 一覧に出す曲名。編集した曲名に追従する。曲名を空にしたときは、前の曲名のまま残す。 }
       createdAt: { type: timestamp }
       warningCount: { type: integer }
       revision: { type: integer, description: 編集・元に戻す・やり直すのたびに1つ上がる。1 から始まる。 }
@@ -55,12 +55,13 @@ objectTypes:
 
   SourceFile:
     displayName: 原本
-    description: 取り込んだファイルそのもの。編集しても変わらない。
+    description: 取り込んだファイルそのもの。編集しても変わらない。プロジェクトごとに1つ持ち、同じファイルを2回読み込めば2つになる。
     requirements: [REQ-003]
-    primaryKey: sha256
+    primaryKey: sourceId
     titleProperty: fileName
     properties:
-      sha256: { type: string }
+      sourceId: { type: string, description: 持ち主のプロジェクトの ID と同じ値。 }
+      sha256: { type: string, description: 内容の照合に使う。 }
       fileName: { type: string }
       format: { type: string, enum: [musicxml, mxl, midi], description: 拡張子ではなく中身で判定する。 }
       size: { type: integer, unit: bytes }
@@ -135,7 +136,7 @@ objectTypes:
     properties:
       printLayoutId: { type: string }
       paper: { type: string, enum: [A4, Letter] }
-      orientation: { type: string, enum: [portrait, landscape], description: 初期値は、1パートなら縦、それ以外は横。 }
+      orientation: { type: string, enum: [portrait, landscape], description: 初期値は、パートを1つだけ選んで印刷するなら縦、フルスコア（1パートだけの曲も含む）や複数のパートなら横。 }
       margins: { type: string, enum: [narrow, normal, wide] }
       staffSize: { type: integer, unit: percent, description: 60〜140。初期値は 80。 }
       pageNumbers: { type: boolean }
@@ -174,7 +175,7 @@ linkTypes:
     displayName: プロジェクトの原本
     requirements: [REQ-003]
     from: { objectType: Project, name: source, cardinality: one }
-    to: { objectType: SourceFile, name: projects, cardinality: many }
+    to: { objectType: SourceFile, name: project, cardinality: one }
   projectScore:
     displayName: プロジェクトの楽譜
     from: { objectType: Project, name: score, cardinality: one }
@@ -214,7 +215,7 @@ linkTypes:
 actionTypes:
   importScore:
     displayName: 楽譜ファイルを読み込む
-    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、離鍵の差が16分音符1つ以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う。同じファイルを読み込んでも別のプロジェクトになる。
+    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、揃えたあとの離鍵の差が16分音符1つ（3連の拍は3連8分1つ）以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う。同じファイルを読み込んでも別のプロジェクトになる。
     requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, NFR-002]
     parameters:
       projectId: { type: string, required: true, description: 新しく作る ID。 }
@@ -223,33 +224,37 @@ actionTypes:
       size: { type: integer, required: true }
     rules:
       - { op: createObject, objectType: Project, set: { projectId: $projectId, revision: 1, savedRevision: 1 } }
-      - { op: createObject, objectType: SourceFile, set: { sha256: $sha256, fileName: $fileName, size: $size } }
-      - { op: createLink, linkType: projectSource, from: projectId, to: sha256 }
+      - { op: createObject, objectType: SourceFile, set: { sourceId: $projectId, sha256: $sha256, fileName: $fileName, size: $size } }
+      - { op: createLink, linkType: projectSource, from: projectId, to: projectId }
       - { op: createObject, objectType: Score, description: 解釈した楽譜を1つ作り、プロジェクトにつなぐ。 }
-      - { op: createObject, objectType: Part, description: 楽器ごとに1つ作り、楽譜につなぐ。MIDI ではトラックとチャンネルの組ごとに1つ。片手ずつの2トラックは1つの大譜表にまとめる。 }
+      - { op: createObject, objectType: Part, description: 楽器ごとに1つ作り、楽譜につなぐ。MIDI ではトラックとチャンネルの組ごとに1つ。打楽器でないパート候補がちょうど2つで、別々のトラックにあるときは、両手とみなして1つの大譜表にまとめる。 }
       - { op: createObject, objectType: ImportWarning, description: 推定・修復した内容ごとに1つ作り、プロジェクトにつなぐ。 }
     validations:
       - description: ファイルが 50 MiB 以下であること。
         requirements: [REQ-006]
         expr: "size <= 52428800"
+      - description: .mxl が ZIP の上限（展開後 200 MiB、1,000 エントリ、圧縮率 200 倍）を超えないこと。
+        requirements: [REQ-006]
       - description: 中身が対応する形式（score-partwise の MusicXML、.mxl、SMF Format 0/1 で PPQ の MIDI）で、最後まで解析できること。
         requirements: [REQ-002]
 
   openPackage:
     displayName: .mlight を開く
     description: .mlight から新しいプロジェクトを作る。楽譜、編集内容、警告、原本を引き継ぎ、元に戻す履歴は空から始める。以前の版で保存したファイルも開ける。
-    requirements: [REQ-041, REQ-042, NFR-002, NFR-003]
+    requirements: [REQ-006, REQ-041, REQ-042, NFR-002, NFR-003]
     parameters:
       package: { type: objectRef, objectType: ProjectPackage, required: true }
       projectId: { type: string, required: true, description: 新しく作る ID。パッケージの中の ID は使わない。 }
     rules:
       - { op: createObject, objectType: Project, set: { projectId: $projectId, revision: 1, savedRevision: 1 }, description: 楽譜、パート、警告、原本もパッケージの内容で作り、プロジェクトにつなぐ。 }
     validations:
+      - description: ファイルが 50 MiB 以下であること。
+        requirements: [REQ-006]
       - description: 目録に無いエントリ、サイズや SHA-256 の不一致、読めない内容が無いこと。
         requirements: [REQ-042]
       - description: 危険なパスを含まず、ZIP の上限（展開後 200 MiB、1,000 エントリ、圧縮率 200 倍）を超えないこと。
         requirements: [REQ-042]
-      - description: このアプリが知らない必須機能や、より新しいメジャー版を必要としないこと。
+      - description: このアプリが知らない必須機能を必要とせず、メジャー版がこのアプリと同じであること。
         requirements: [REQ-042]
 
   updateMetadata:
@@ -271,7 +276,7 @@ actionTypes:
       - { op: modifyObject, objectType: Score, object: project, set: { title: $title, subtitle: $subtitle, movement: $movement, composer: $composer, arranger: $arranger, lyricist: $lyricist, copyright: $copyright }, description: プロジェクトの楽譜の、渡された項目だけを変える。 }
       - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
     validations:
-      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
         requirements: [REQ-035]
         expr: "baseRevision == project.revision"
       - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
@@ -284,7 +289,7 @@ actionTypes:
 
   updatePart:
     displayName: パートを編集する
-    description: 1つのパートの、渡した項目だけを変える。移調は実音から記譜音を綴り直すだけで、鳴る音は変えない。
+    description: 1つのパートの、渡した項目だけを変える。移調は実音から記譜音を綴り直すだけで、鳴る音は変えない。移調の3つの値は1組で変え、渡さなかった値は 0 になる。
     requirements: [REQ-031, REQ-035, REQ-036, REQ-037, REQ-040]
     parameters:
       project: { type: objectRef, objectType: Project, required: true }
@@ -307,7 +312,7 @@ actionTypes:
       - { op: modifyObject, objectType: Part, object: part, set: { name: $name, abbreviation: $abbreviation, program: $program, volume: $volume, pan: $pan, muted: $muted, solo: $solo, visible: $visible, printable: $printable, transposeDiatonic: $transposeDiatonic, transposeChromatic: $transposeChromatic, transposeOctaves: $transposeOctaves }, description: 渡された項目だけを変える。 }
       - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
     validations:
-      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
         requirements: [REQ-035]
         expr: "baseRevision == project.revision"
       - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
@@ -335,7 +340,7 @@ actionTypes:
       - { op: modifyObject, objectType: Part, object: parts, description: パートごとに、渡された項目だけを変える。 }
       - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
     validations:
-      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
         requirements: [REQ-035]
         expr: "baseRevision == project.revision"
       - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
@@ -361,7 +366,7 @@ actionTypes:
       - { op: modifyObject, objectType: Part, object: parts, description: order を、渡された並びの順番にする。 }
       - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
     validations:
-      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
         requirements: [REQ-035]
         expr: "baseRevision == project.revision"
       - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
@@ -509,7 +514,7 @@ actionTypes:
 
   seekPlayback:
     displayName: 再生位置を移す
-    description: 時間、または譜面の小節を選んで位置を移す。曲の範囲の外は、先頭か終わりに収める。再生中なら、鳴っている音を止めて新しい位置から続ける。
+    description: 時間、または譜面の小節を選んで位置を移す。曲の範囲の外は、先頭か終わりに収める。再生中なら、鳴っている音を止めて新しい位置から続ける。ただし A-B ループ中は、ループの範囲に戻る。
     requirements: [REQ-020]
     parameters:
       session: { type: objectRef, objectType: PlaybackSession, required: true }
