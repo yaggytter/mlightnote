@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { stemExtra, type VexBeam } from "./beamSpacing";
 
-vi.mock("opensheetmusicdisplay", () => ({ VexFlowMeasure: class {} }));
+vi.mock("opensheetmusicdisplay", () => ({ VexFlowMeasure: class {}, StemDirectionType: {} }));
 
 const beam = (beamCounts: number[], width = 5, extension = 0): VexBeam =>
   ({
