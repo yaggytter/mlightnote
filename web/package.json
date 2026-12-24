@@ -14,7 +14,7 @@
   "dependencies": {
     "fflate": "0.8.4",
     "js-synthesizer": "1.13.0",
-    "opensheetmusicdisplay": "2.2.1",
+    "opensheetmusicdisplay": "3.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "saxes": "6.0.0"
