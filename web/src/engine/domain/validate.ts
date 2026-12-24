@@ -244,6 +244,9 @@ const score = object<CanonicalScore>("Score", {
   ),
 });
 
+/** The range the editor accepts (editing/commands.ts), narrower than a source file's. */
+const editedTranspose = object<Transpose>("Transpose", { diatonic: int(-7, 7), chromatic: int(-11, 11), octaveChange: int(-2, 2) });
+
 const partOverride = object<PartOverride>("PartOverride", {
   name: optional(str),
   abbreviation: optional(str),
@@ -254,7 +257,7 @@ const partOverride = object<PartOverride>("PartOverride", {
   solo: optional(bool),
   visible: optional(bool),
   printable: optional(bool),
-  transpose: optional(transpose),
+  transpose: optional(editedTranspose),
 });
 
 const uniqueStrings: Check = (v, at) => {

@@ -17,6 +17,8 @@ export interface MeasureInfo {
 
 /** Guards the browser against absurdly long (malformed) files. */
 const MAX_MEASURES = 20000;
+/** As in domain/validate.ts, which only sees the first time signature. */
+const MAX_BEAT_TYPE = 256;
 /** Across all parts, counting a long measure once per whole note: each is notes or rests to build. */
 const MAX_TOTAL_MEASURES = 200_000;
 
@@ -54,6 +56,7 @@ export function measureAt(measures: MeasureInfo[], tick: number): number {
 
 export function collectTimeSignatures(file: MIDIFile): { tick: number; num: number; den: number }[] {
   const out = file.tracks.flatMap((tr) => tr.events.filter((e) => e.kind === EventKind.TimeSignature).map((e) => ({ tick: e.tick, num: e.timeSigNum, den: e.timeSigDen })));
+  if (out.some((t) => t.den > MAX_BEAT_TYPE)) throw new MIDIError("midi: time signature out of range");
   return out.sort((a, b) => a.tick - b.tick);
 }
 

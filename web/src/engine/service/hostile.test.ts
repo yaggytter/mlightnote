@@ -79,6 +79,12 @@ describe("hostile MusicXML and MIDI", () => {
     expect(() => parseScore(MEDIA_MIDI, file)).toThrow(/曲が長すぎる/);
   });
 
+  test("REQ-008 importScore: rejects an absurd time signature later in a MIDI file", () => {
+    const events = (exponent: number) => [[0x00, 0x90, 60, 64], [0x83, 0x60, 0x80, 60, 0], [0x00, 0xff, 0x58, 0x04, 4, exponent, 24, 8], [0x00, 0xff, 0x2f, 0x00]];
+    expect(() => parseScore(MEDIA_MIDI, smf(480, events(9)))).toThrow(/採譜できませんでした/);
+    expect(() => parseScore(MEDIA_MIDI, smf(480, events(8)))).not.toThrow();
+  });
+
   test("a MIDI key signature out of range is ignored, not a reason to reject", () => {
     const file = smf(480, [[0x00, 0xff, 0x59, 0x02, 60, 0], [0x00, 0x90, 60, 64], [0x83, 0x60, 0x80, 60, 0], [0x00, 0xff, 0x2f, 0x00]]);
     const { score, report } = parseScore(MEDIA_MIDI, file);
@@ -110,6 +116,7 @@ describe("hostile .mlight content", () => {
     ["a number as the source name", (p) => Object.assign(p.source, { filename: 123 })],
     ["an object as a warning message", (p) => (p.report = { Warnings: [{ Message: { a: 1 } }] } as never)],
     ["a volume of 1000", (p) => (p.overlay.parts = { [firstPart(p).ID]: { volume: 1000 } })],
+    ["a transposition wider than the editor allows", (p) => (p.overlay.parts = { [firstPart(p).ID]: { transpose: { diatonic: 0, chromatic: 12, octaveChange: 0 } } })],
     ["a text pan", (p) => (p.overlay.parts = { [firstPart(p).ID]: { pan: "x" } } as never)],
     ["the same part twice in the order", (p) => (p.overlay.partOrder = [firstPart(p).ID, firstPart(p).ID])],
     ["markup in a numeric field", (p) => (firstPart(p).Measures![0].AttributeChanges = [{ Divisions: 1, Key: null, Time: { Beats: "<x/>", BeatType: 4 }, Clefs: null, StaffCount: 1, Transpose: null }] as never)],
@@ -135,15 +142,17 @@ describe("hostile .mlight content", () => {
 // Ontology: actionTypes.deleteProject
 test("REQ-043 deleteProject: a project whose stored summary is damaged can be listed and deleted", async () => {
   const { id } = await service.importFile("x.musicxml", bytes(musicXML("")));
+  const other = await service.importFile("y.musicxml", bytes(musicXML("")));
   await store.run("readwrite", async (tx) => {
     const meta = (await tx.getMeta(id))!;
-    await tx.putMeta({ ...meta, title: { a: 1 }, sourceName: 123 } as never);
+    await tx.putMeta({ ...meta, title: { a: 1 }, sourceName: 123, createdAt: { a: 1 } } as never);
   });
 
-  const [listed] = await service.listProjects();
+  const listed = (await service.listProjects()).find((p) => p.id === id)!;
+  expect(Number.isNaN(Date.parse(listed.createdAt))).toBe(false);
   expect([typeof listed.title, typeof listed.sourceName]).toEqual(["string", "string"]);
   await service.deleteProject(id);
-  expect(await service.listProjects()).toEqual([]);
+  expect((await service.listProjects()).map((p) => p.id)).toEqual([other.id]);
 });
 
 describe("work that must stay bounded", () => {

@@ -110,7 +110,7 @@ export class EngineService {
     return this.guard("一覧の取得に失敗しました。", () =>
       this.store.run("readonly", async (tx) => {
         const all = await tx.listMeta();
-        return [...all].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).map(projectSummary);
+        return all.map(projectSummary).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
       }),
     );
   }
