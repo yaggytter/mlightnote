@@ -1,5 +1,6 @@
 import { zipSync, type Zippable } from "fflate";
 import { emptyOverlay, type EditOverlay } from "../domain/overlay";
+import { checkOverlay, checkReport, checkScore, checkText } from "../domain/validate";
 import type { CanonicalScore, ImportReport } from "../domain/types";
 import { sha256Hex } from "../util/sha256";
 import { checkArchive, isZip, listEntries, readEntry, strictZipPath, type ZipEntryInfo, type ZipLimits } from "../zip/safezip";
@@ -48,6 +49,7 @@ export interface MlightSource {
   data: Uint8Array;
 }
 
+// Ontology: objectTypes.ProjectPackage (REQ-041, REQ-042, NFR-003)
 export interface MlightPackage {
   projectId: string;
   revision: number;
@@ -91,6 +93,7 @@ export function looksLikeMlight(data: Uint8Array): boolean {
   return data.length > 38 && isZip(data) && String.fromCharCode(...data.subarray(30, 38)) === "mimetype";
 }
 
+// Ontology: actionTypes.exportPackage (REQ-041)
 export function writeMlight(pkg: MlightPackage): Uint8Array {
   const srcPath = `sources/${pkg.source.id}/original.bin`;
   const files = new Map<string, { data: Uint8Array; mediaType: string; required: boolean }>();
@@ -135,6 +138,7 @@ export function writeMlight(pkg: MlightPackage): Uint8Array {
   return zipSync(zipFiles);
 }
 
+// Ontology: actionTypes.openPackage (REQ-042)
 export function readMlight(data: Uint8Array, limits: ZipLimits = DEFAULT_LIMITS): MlightPackage {
   let entries: ZipEntryInfo[];
   try {
@@ -185,9 +189,17 @@ export function readMlight(data: Uint8Array, limits: ZipLimits = DEFAULT_LIMITS)
   const fullOverlay: EditOverlay = { ...emptyOverlay(), ...overlay, parts: overlay.parts ?? {} };
   const report = contents.has(PATH_REPORT) ? parseJSON<ImportReport>(contents.get(PATH_REPORT), corrupt) : { Warnings: null };
   const index = parseJSON<{ id: string; filename: string; mediaType: string; path: string; sha256: string }[]>(contents.get(PATH_SOURCE_INDEX), corrupt);
-  if (!Array.isArray(index) || index.length === 0) corrupt("empty source index");
+  if (!Array.isArray(index) || !isRecord(index[0])) corrupt("empty source index");
   const src = contents.get(index[0].path);
   if (!src || sha256Hex(src) !== index[0].sha256) corrupt("source checksum mismatch");
+  try {
+    checkScore(score);
+    checkOverlay(fullOverlay);
+    if (report) checkReport(report);
+    for (const field of ["id", "filename", "mediaType"] as const) checkText(index[0][field], `source ${field}`);
+  } catch (e) {
+    corrupt(e instanceof Error ? e.message : "invalid content");
+  }
 
   const known = new Set([PATH_SCORE, PATH_OVERLAY, PATH_SOURCE_INDEX, PATH_REPORT, index[0].path]);
   const extra = new Map<string, Uint8Array>();

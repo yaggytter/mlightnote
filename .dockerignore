@@ -11,3 +11,6 @@ playwright-report
 test-results
 samplefiles
 .codex
+.env
+.agents
+tmp

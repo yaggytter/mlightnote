@@ -124,6 +124,7 @@ function plan(events: PlaybackPlan["events"], totalSeconds: number): PlaybackPla
   return { events, totalSeconds };
 }
 
+// Ontology: actionTypes.startPlayback, actionTypes.pausePlayback, actionTypes.stopPlayback, actionTypes.seekPlayback
 describe("AudioEngine", () => {
   let fakeCtx: FakeAudioContext;
 
@@ -305,6 +306,7 @@ describe("program changes", () => {
   });
 });
 
+// Ontology: actionTypes.setPlaybackTempo, actionTypes.setPlaybackLoop, actionTypes.setMetronome
 describe("transport: tempo rate, A-B loop, metronome", () => {
   let ctx: FakeAudioContext;
   const note = (t: number, midiNote = 60) => ({
@@ -385,7 +387,7 @@ describe("transport: tempo rate, A-B loop, metronome", () => {
     expect(engine.getStatus()).toBe("playing");
   });
 
-  it("rejects a loop shorter than its minimum length", () => {
+  it("REQ-021 setPlaybackLoop: rejects a loop shorter than its minimum length", () => {
     const engine = new AudioEngine();
     engine.loadPlan(plan([], 10));
     engine.setLoop({ startSeconds: 2, endSeconds: 2 });
@@ -406,6 +408,7 @@ describe("transport: tempo rate, A-B loop, metronome", () => {
   });
 });
 
+// Ontology: actionTypes.setMasterVolume
 describe("master volume", () => {
   it("routes every part through one master gain that applies live", async () => {
     const ctx = new FakeAudioContext();

@@ -16,7 +16,7 @@ interface Structure {
 }
 
 export function measureCount(score: CanonicalScore): number {
-  return Math.max(0, ...(score.Parts ?? []).map((p) => (p.Measures ?? []).length));
+  return (score.Parts ?? []).reduce((n, p) => Math.max(n, (p.Measures ?? []).length), 0);
 }
 
 function mergeNavigation(a: Navigation, b: Navigation): Navigation {
@@ -82,16 +82,15 @@ function buildStructure(score: CanonicalScore): Structure {
   return st;
 }
 
-function findTarget(nav: Navigation[], label: string, get: (n: Navigation) => string | undefined): number {
-  let first = -1;
-  for (let i = 0; i < nav.length; i++) {
-    const v = get(nav[i]);
-    if (v) {
-      if (v === label) return i;
-      if (first < 0) first = i;
-    }
-  }
-  return first;
+/** Finds the first sign with a label, or failing that the first sign at all (-1 if none). */
+function targetFinder(nav: Navigation[], get: (n: Navigation) => string | undefined): (label: string) => number {
+  const byLabel = new Map<string, number>();
+  nav.forEach((n, i) => {
+    const v = get(n);
+    if (v && !byLabel.has(v)) byLabel.set(v, i);
+  });
+  const [first = -1] = byLabel.values();
+  return (label) => byLabel.get(label) ?? first;
 }
 
 function shouldSkipEnding(st: Structure, i: number, pass: number, jumped: boolean): boolean {
@@ -106,6 +105,8 @@ export function performanceOrder(score: CanonicalScore): number[] {
   const st = buildStructure(score);
   const n = st.nav.length;
   const limit = n * MAX_OCCURRENCE_FACTOR;
+  const findCoda = targetFinder(st.nav, (x) => x.Coda);
+  const findSegno = targetFinder(st.nav, (x) => x.Segno);
   const order: number[] = [];
   const taken = Array(n).fill(0);
   const jumpUsed = Array(n).fill(false);
@@ -125,7 +126,7 @@ export function performanceOrder(score: CanonicalScore): number[] {
     const nav = st.nav[i];
     if (jumped && nav.Fine) break;
     if (jumped && nav.ToCoda) {
-      const target = findTarget(st.nav, nav.ToCoda, (x) => x.Coda);
+      const target = findCoda(nav.ToCoda);
       if (target > i) {
         i = target;
         continue;
@@ -144,7 +145,7 @@ export function performanceOrder(score: CanonicalScore): number[] {
     }
     if ((nav.DaCapo || nav.DalSegno) && !jumpUsed[i]) {
       jumpUsed[i] = true;
-      const target = nav.DaCapo ? 0 : Math.max(0, findTarget(st.nav, nav.DalSegno!, (x) => x.Segno));
+      const target = nav.DaCapo ? 0 : Math.max(0, findSegno(nav.DalSegno!));
       jumped = true;
       pass = 1;
       repeatStart = target;

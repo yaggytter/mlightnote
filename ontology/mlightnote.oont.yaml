@@ -1,0 +1,587 @@
+objectOntology: 1
+name: MLightNote
+description: ブラウザだけで動く楽譜ビューアー・軽量エディター・MIDI プレイヤーのオントロジー。利用者が扱うもの（プロジェクト、楽譜、パート、譜面の表示、再生、.mlight）と、それを変えてよい操作を定義する。挙動を変えるときは、コードより先にここを直す。要件の本文は requirements.md にある。
+namespace: "urn:object-ontology:mlightnote#"
+
+# 実装とテストは、コードの // Ontology: コメントからたどる（oont trace）。ここにはコードのパスを書かない。
+# 答えの出ていない問いは requirements.md の「確認事項」に書く。
+
+requirements:
+  REQ-001: { title: 楽譜ファイルを読み込んで新しいプロジェクトにする, source: requirements.md }
+  REQ-002: { title: 読めないファイルは理由を示して拒否し、何も残さない, source: requirements.md }
+  REQ-003: { title: 原本をバイト列のまま保持する, source: requirements.md }
+  REQ-004: { title: 推定・修復した内容をレポートで示す, source: requirements.md }
+  REQ-005: { title: MIDI を採譜して楽譜にする, source: requirements.md }
+  REQ-006: { title: 大きすぎるファイルを拒否する, source: requirements.md }
+  REQ-007: { title: MIDI の和音を離鍵のわずかなずれで細切れにしない, source: requirements.md }
+  REQ-008: { title: 極端な値や量でアプリを止めるファイルを拒否する, source: requirements.md }
+  REQ-010: { title: フルスコア、1パート、任意の複数パートを表示する, source: requirements.md }
+  REQ-011: { title: 記譜音と実音を切り替える, source: requirements.md }
+  REQ-012: { title: プレビューと同じページ構成で印刷する, source: requirements.md }
+  REQ-013: { title: 16分音符以下の連桁を1本ずつ見分けられるように描く, source: requirements.md }
+  REQ-020: { title: 譜面どおりに再生し、任意の位置へ移動できる, source: requirements.md }
+  REQ-021: { title: テンポ倍率、A-B ループ、メトロノームで練習できる, source: requirements.md }
+  REQ-030: { title: 曲名・クレジットを整える, source: requirements.md }
+  REQ-031: { title: パートの名前・音色・移調・ミキサーを整える, source: requirements.md }
+  REQ-032: { title: パートを並べ替える, source: requirements.md }
+  REQ-033: { title: 複数のパートを1回の編集で変える, source: requirements.md }
+  REQ-034: { title: 編集を元に戻し、やり直せる, source: requirements.md }
+  REQ-035: { title: 見ていない変更を上書きしない, source: requirements.md }
+  REQ-036: { title: 同じ編集の再送で二重に適用しない, source: requirements.md }
+  REQ-037: { title: 不正な編集値を拒否する, source: requirements.md }
+  REQ-040: { title: 編集はすぐ残り、保存済みの時点を記録できる, source: requirements.md }
+  REQ-041: { title: 作業状態を .mlight で持ち運べる, source: requirements.md }
+  REQ-042: { title: 壊れた、または危険な .mlight を開かない, source: requirements.md }
+  REQ-043: { title: プロジェクトを一覧し、削除できる, source: requirements.md }
+  NFR-001: { title: 楽譜をブラウザの外に送らない, source: requirements.md }
+  NFR-002: { title: 途中で失敗した操作は何も残さない, source: requirements.md }
+  NFR-003: { title: 以前の版で保存した .mlight を開ける, source: requirements.md }
+
+objectTypes:
+  Project:
+    displayName: プロジェクト
+    description: 1つの楽譜ファイルを読み込んで作る作業の単位。利用者のブラウザの中だけにあり、外へは送らない。1回の操作は、すべて成功するか、何も残さないかのどちらか。
+    requirements: [REQ-001, REQ-034, REQ-040, REQ-043, NFR-001, NFR-002]
+    primaryKey: projectId
+    titleProperty: title
+    properties:
+      projectId: { type: string, description: 読み込むたびに新しく作る。.mlight に入っている ID は使わない。 }
+      title: { type: string, description: 一覧に出す曲名。編集した曲名に追従する。曲名を空にしたときは、前の曲名のまま残す。 }
+      createdAt: { type: timestamp }
+      warningCount: { type: integer }
+      revision: { type: integer, description: 編集・元に戻す・やり直すのたびに1つ上がる。1 から始まる。 }
+      savedRevision: { type: integer, description: 利用者が最後に保存したリビジョン。revision と違えば「未保存の変更あり」。 }
+      undoDepth: { type: integer, description: 元に戻せる段数。100 まで。 }
+      redoDepth: { type: integer, description: やり直せる段数。 }
+
+  SourceFile:
+    displayName: 原本
+    description: 取り込んだファイルそのもの。編集しても変わらない。プロジェクトごとに1つ持ち、同じファイルを2回読み込めば2つになる。
+    requirements: [REQ-003]
+    primaryKey: sourceId
+    titleProperty: fileName
+    properties:
+      sourceId: { type: string, description: 持ち主のプロジェクトの ID と同じ値。 }
+      sha256: { type: string, description: 内容の照合に使う。 }
+      fileName: { type: string }
+      format: { type: string, enum: [musicxml, mxl, midi], description: 拡張子ではなく中身で判定する。先頭に mimetype を持つ .mxl も .mlight と取り違えない。 }
+      size: { type: integer, unit: bytes }
+
+  Score:
+    displayName: 楽譜
+    description: 原本から解釈した楽譜と、その上に重ねた利用者の編集。音符の追加・削除・変更はできない。曲情報は編集した値を優先して見せ、解釈した値も残す。
+    requirements: [REQ-001, REQ-005, REQ-030]
+    primaryKey: scoreId
+    titleProperty: title
+    properties:
+      scoreId: { type: string }
+      title: { type: string, displayName: 曲名 }
+      subtitle: { type: string, displayName: サブタイトル }
+      movement: { type: string, displayName: 楽章名, description: タイトルの下の行に出す。 }
+      composer: { type: string, displayName: 作曲 }
+      arranger: { type: string, displayName: 編曲 }
+      lyricist: { type: string, displayName: 作詞 }
+      copyright: { type: string, displayName: 著作権表示 }
+
+  Part:
+    displayName: パート
+    description: 1つの楽器の譜面とミキサーの設定。大譜表のように複数の段を持つことがある。
+    requirements: [REQ-010, REQ-011, REQ-031, REQ-032]
+    primaryKey: partId
+    titleProperty: name
+    properties:
+      partId: { type: string }
+      name: { type: string }
+      abbreviation: { type: string, description: 2段目以降に出す略称。空なら、2パート以上を表示するときに名前から自動で作る。 }
+      order: { type: integer }
+      percussion: { type: boolean, description: 打楽器パート。移調しない。 }
+      program: { type: integer, description: GM 音色（0〜127）。画面では 1〜128 と表示する。 }
+      volume: { type: double, description: 0〜1。初期値は 0.8。 }
+      pan: { type: double, description: -1（左）〜1（右）。 }
+      muted: { type: boolean }
+      solo: { type: boolean, description: 1つでもソロのパートがあれば、ほかのパートは鳴らない。 }
+      visible: { type: boolean, description: フルスコアの画面に出すか。出さなくても再生はする。全パートが false ならすべて表示する。 }
+      printable: { type: boolean, description: 印刷の既定の対象にするか。全パートが false ならすべて印刷する。 }
+      transposeDiatonic: { type: integer, description: 記譜の移調の度数。 }
+      transposeChromatic: { type: integer, description: 記譜の移調の半音数。移調は記譜だけを変え、鳴る音は変えない。 }
+      transposeOctaves: { type: integer }
+
+  ImportWarning:
+    displayName: 取り込みの警告
+    description: 取り込みのときに推定・修復した内容。
+    requirements: [REQ-004]
+    primaryKey: warningId
+    titleProperty: message
+    properties:
+      warningId: { type: string }
+      severity: { type: string, enum: [info, warning, error] }
+      code: { type: string, enum: [INFERRED, REPAIRED] }
+      message: { type: string }
+
+  NotationView:
+    displayName: 譜面の表示
+    description: 楽譜を五線譜として描いた画面または印刷プレビュー。16分音符以下の連桁は、1本ずつ見分けられる間隔で描き、符頭と連桁の間に符幹を残す。プロジェクトには保存しない。
+    requirements: [REQ-010, REQ-011, REQ-013]
+    primaryKey: viewId
+    properties:
+      viewId: { type: string }
+      purpose: { type: string, enum: [screen, print] }
+      concertPitch: { type: boolean, description: true なら実音、false なら記譜音。打楽器には適用しない。 }
+      zoom: { type: double, description: 0.25〜4。 }
+
+  PrintLayout:
+    displayName: 印刷の設定
+    description: 印刷プレビューのページ構成。印刷結果はプレビューと同じページになる。プロジェクトには保存しない。
+    requirements: [REQ-012]
+    primaryKey: printLayoutId
+    properties:
+      printLayoutId: { type: string }
+      paper: { type: string, enum: [A4, Letter] }
+      orientation: { type: string, enum: [portrait, landscape], description: 初期値は、パートを1つだけ選んで印刷するなら縦、フルスコア（1パートだけの曲も含む）や複数のパートなら横。 }
+      margins: { type: string, enum: [narrow, normal, wide] }
+      staffSize: { type: integer, unit: percent, description: 60〜140。初期値は 80。 }
+      pageNumbers: { type: boolean }
+      header: { type: string }
+      footer: { type: string }
+
+  PlaybackSession:
+    displayName: 再生
+    description: 開いているプロジェクトの再生の状態。反復を展開した演奏順の時間で位置を表す。プロジェクトには保存しない。
+    requirements: [REQ-020, REQ-021]
+    primaryKey: sessionId
+    properties:
+      sessionId: { type: string }
+      status: { type: string, enum: [stopped, playing, paused] }
+      positionSeconds: { type: double, unit: seconds }
+      totalSeconds: { type: double, unit: seconds }
+      tempoRate: { type: double, description: 0.25〜2。 }
+      loopStartSeconds: { type: double, unit: seconds }
+      loopEndSeconds: { type: double, unit: seconds }
+      metronome: { type: boolean }
+      metronomeVolume: { type: double, description: 0〜1。 }
+      masterVolume: { type: double, description: 0〜1。 }
+
+  ProjectPackage:
+    displayName: .mlight パッケージ
+    description: プロジェクトを持ち運ぶためのファイル。楽譜、編集内容、警告、原本を、各エントリの SHA-256 とともに含む。元に戻す履歴は含まない。
+    requirements: [REQ-041, REQ-042, NFR-003]
+    primaryKey: fileName
+    properties:
+      fileName: { type: string, description: 曲名から、ファイル名に使えない文字を除いたもの。 }
+      formatVersion: { type: string }
+      revision: { type: integer }
+
+linkTypes:
+  projectSource:
+    displayName: プロジェクトの原本
+    requirements: [REQ-003]
+    from: { objectType: Project, name: source, cardinality: one }
+    to: { objectType: SourceFile, name: project, cardinality: one }
+  projectScore:
+    displayName: プロジェクトの楽譜
+    from: { objectType: Project, name: score, cardinality: one }
+    to: { objectType: Score, name: project, cardinality: one }
+  projectWarnings:
+    displayName: 取り込みの警告
+    requirements: [REQ-004]
+    from: { objectType: ImportWarning, name: project, cardinality: one }
+    to: { objectType: Project, name: warnings, cardinality: many }
+  scoreParts:
+    displayName: 楽譜のパート
+    from: { objectType: Part, name: score, cardinality: one }
+    to: { objectType: Score, name: parts, cardinality: many }
+  viewProject:
+    displayName: 表示しているプロジェクト
+    from: { objectType: NotationView, name: project, cardinality: one }
+    to: { objectType: Project, name: views, cardinality: many }
+  viewParts:
+    displayName: 表示しているパート
+    description: 空ならフルスコア。
+    requirements: [REQ-010]
+    from: { objectType: NotationView, name: parts, cardinality: many }
+    to: { objectType: Part, name: shownIn, cardinality: many }
+  printLayoutView:
+    displayName: 印刷する表示
+    from: { objectType: PrintLayout, name: view, cardinality: one }
+    to: { objectType: NotationView, name: printLayout, cardinality: one }
+  sessionProject:
+    displayName: 再生しているプロジェクト
+    from: { objectType: PlaybackSession, name: project, cardinality: one }
+    to: { objectType: Project, name: playback, cardinality: one }
+  packageProject:
+    displayName: 書き出し元
+    from: { objectType: ProjectPackage, name: project, cardinality: one }
+    to: { objectType: Project, name: packages, cardinality: many }
+
+actionTypes:
+  importScore:
+    displayName: 楽譜ファイルを読み込む
+    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、揃えたあとの離鍵の差が16分音符1つ（3連の拍は3連8分1つ）以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う（範囲の外の調号は無いものとして推定する）。同じファイルを読み込んでも別のプロジェクトになる。
+    requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, NFR-002]
+    parameters:
+      projectId: { type: string, required: true, description: 新しく作る ID。 }
+      fileName: { type: string, required: true }
+      sha256: { type: string, required: true, description: ファイルのバイト列から計算する。 }
+      size: { type: integer, required: true }
+    rules:
+      - { op: createObject, objectType: Project, set: { projectId: $projectId, revision: 1, savedRevision: 1 } }
+      - { op: createObject, objectType: SourceFile, set: { sourceId: $projectId, sha256: $sha256, fileName: $fileName, size: $size } }
+      - { op: createLink, linkType: projectSource, from: projectId, to: projectId }
+      - { op: createObject, objectType: Score, description: 解釈した楽譜を1つ作り、プロジェクトにつなぐ。 }
+      - { op: createObject, objectType: Part, description: 楽器ごとに1つ作り、楽譜につなぐ。MIDI ではトラックとチャンネルの組ごとに1つ。打楽器でないパート候補がちょうど2つで、別々のトラックにあるときは、両手とみなして1つの大譜表にまとめる。 }
+      - { op: createObject, objectType: ImportWarning, description: 推定・修復した内容ごとに1つ作り、プロジェクトにつなぐ。 }
+    validations:
+      - description: ファイルが 50 MiB 以下であること。
+        requirements: [REQ-006]
+        expr: "size <= 52428800"
+      - description: .mxl が ZIP の上限（展開後 200 MiB、1,000 エントリ、読み出すエントリの圧縮率 200 倍）を超えないこと。
+        requirements: [REQ-006]
+      - description: 中身が対応する形式（score-partwise の MusicXML、.mxl、SMF Format 0/1 で PPQ の MIDI）で、最後まで解析できること。
+        requirements: [REQ-002]
+      - description: 拍子・調号・段・オクターブ・付点・長さが REQ-008 の範囲内で、XML の要素数と、MIDI から作る小節・音符の数が上限以下であること。
+        requirements: [REQ-008]
+
+  openPackage:
+    displayName: .mlight を開く
+    description: .mlight から新しいプロジェクトを作る。楽譜、編集内容、警告、原本を引き継ぎ、元に戻す履歴は空から始める。以前の版で保存したファイルも開ける。
+    requirements: [REQ-006, REQ-008, REQ-041, REQ-042, NFR-002, NFR-003]
+    parameters:
+      package: { type: objectRef, objectType: ProjectPackage, required: true }
+      projectId: { type: string, required: true, description: 新しく作る ID。パッケージの中の ID は使わない。 }
+    rules:
+      - { op: createObject, objectType: Project, set: { projectId: $projectId, revision: 1, savedRevision: 1 }, description: 楽譜、パート、警告、原本もパッケージの内容で作り、プロジェクトにつなぐ。 }
+    validations:
+      - description: ファイルが 50 MiB 以下であること。
+        requirements: [REQ-006]
+      - description: 目録に無いエントリ、サイズや SHA-256 の不一致、読めない内容が無いこと。
+        requirements: [REQ-042]
+      - description: 楽譜、編集内容、警告、原本の情報の型が正しく、数値の編集値（移調を含む）が updatePart の範囲内で、パートの並びに重複が無いこと。
+        requirements: [REQ-042]
+      - description: 楽譜の値が REQ-008 の範囲内であること。
+        requirements: [REQ-008]
+      - description: 危険なパスを含まず、ZIP の上限（展開後 200 MiB、1,000 エントリ、圧縮率 200 倍）を超えないこと。
+        requirements: [REQ-042]
+      - description: このアプリが知らない必須機能を必要とせず、メジャー版がこのアプリと同じであること。
+        requirements: [REQ-042]
+
+  updateMetadata:
+    displayName: 曲情報を編集する
+    description: 渡した項目だけを変える。原本は変えない。空にした項目は譜面に出さない。
+    requirements: [REQ-030, REQ-035, REQ-036, REQ-037, REQ-040]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      commandId: { type: string, required: true, description: 編集1回ごとに画面が作る ID。再送の判定に使う。 }
+      baseRevision: { type: integer, required: true, description: 利用者が見ているリビジョン。 }
+      title: { type: string }
+      subtitle: { type: string }
+      movement: { type: string }
+      composer: { type: string }
+      arranger: { type: string }
+      lyricist: { type: string }
+      copyright: { type: string }
+    rules:
+      - { op: modifyObject, objectType: Score, object: project, set: { title: $title, subtitle: $subtitle, movement: $movement, composer: $composer, arranger: $arranger, lyricist: $lyricist, copyright: $copyright }, description: プロジェクトの楽譜の、渡された項目だけを変える。 }
+      - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
+        requirements: [REQ-035]
+        expr: "baseRevision == project.revision"
+      - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
+        requirements: [REQ-036]
+        expr: "none(project.commands, c => c.commandId == commandId && c.content != content)"
+      - description: 文字列は 500 文字以内で、知らない項目や型の違う値を含まないこと。
+        requirements: [REQ-037]
+    sideEffects:
+      - 同じプロジェクトを開いている別のタブが、最新の状態を読み直す。
+
+  updatePart:
+    displayName: パートを編集する
+    description: 1つのパートの、渡した項目だけを変える。移調は実音から記譜音を綴り直すだけで、鳴る音は変えない。移調の3つの値は1組で変え、渡さなかった値は 0 になる。
+    requirements: [REQ-031, REQ-035, REQ-036, REQ-037, REQ-040]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      commandId: { type: string, required: true, description: 編集1回ごとに画面が作る ID。再送の判定に使う。 }
+      baseRevision: { type: integer, required: true, description: 利用者が見ているリビジョン。 }
+      part: { type: objectRef, objectType: Part, required: true }
+      name: { type: string, description: 空にはできない。 }
+      abbreviation: { type: string }
+      program: { type: integer, description: GM 音色（0〜127）。 }
+      volume: { type: double, description: 0〜1。 }
+      pan: { type: double, description: -1（左）〜1（右）。 }
+      muted: { type: boolean }
+      solo: { type: boolean }
+      visible: { type: boolean }
+      printable: { type: boolean }
+      transposeDiatonic: { type: integer, description: 記譜の移調の度数（-7〜7）。 }
+      transposeChromatic: { type: integer, description: 記譜の移調の半音数（-11〜11）。 }
+      transposeOctaves: { type: integer, description: 記譜の移調のオクターブ数（-2〜2）。 }
+    rules:
+      - { op: modifyObject, objectType: Part, object: part, set: { name: $name, abbreviation: $abbreviation, program: $program, volume: $volume, pan: $pan, muted: $muted, solo: $solo, visible: $visible, printable: $printable, transposeDiatonic: $transposeDiatonic, transposeChromatic: $transposeChromatic, transposeOctaves: $transposeOctaves }, description: 渡された項目だけを変える。 }
+      - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
+        requirements: [REQ-035]
+        expr: "baseRevision == project.revision"
+      - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
+        requirements: [REQ-036]
+        expr: "none(project.commands, c => c.commandId == commandId && c.content != content)"
+      - description: パートがこのプロジェクトにあり、名前が空でなく、すべての値が範囲内で、文字列が 500 文字以内で、知らない項目や型の違う値を含まないこと。
+        requirements: [REQ-037]
+      - description: 打楽器パートに移調を設定しないこと。
+        requirements: [REQ-037]
+        expr: "!(part.percussion && hasTranspose)"
+    sideEffects:
+      - 音量・パン・ミュート・ソロ・音色の変更は、再生を止めずに反映する。
+      - 同じプロジェクトを開いている別のタブが、最新の状態を読み直す。
+
+  updateParts:
+    displayName: 複数のパートをまとめて編集する
+    description: ミキサーの一括操作。すべての更新を1回の編集として記録し、1回で元に戻せる。1つでも不正なら、どれも適用しない。
+    requirements: [REQ-033, REQ-035, REQ-036, REQ-037, REQ-040]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      commandId: { type: string, required: true, description: 編集1回ごとに画面が作る ID。再送の判定に使う。 }
+      baseRevision: { type: integer, required: true, description: 利用者が見ているリビジョン。 }
+      parts: { type: "objectRef[]", objectType: Part, required: true, description: 変えるパート。それぞれに、updatePart と同じ項目の値を付ける。 }
+    rules:
+      - { op: modifyObject, objectType: Part, object: parts, description: パートごとに、渡された項目だけを変える。 }
+      - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
+        requirements: [REQ-035]
+        expr: "baseRevision == project.revision"
+      - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
+        requirements: [REQ-036]
+        expr: "none(project.commands, c => c.commandId == commandId && c.content != content)"
+      - description: 更新が1つ以上、パート数以下で、同じパートを2回含まないこと。
+        requirements: [REQ-037]
+      - description: すべての更新が updatePart の条件を満たすこと。
+        requirements: [REQ-033]
+    sideEffects:
+      - 同じプロジェクトを開いている別のタブが、最新の状態を読み直す。
+
+  reorderParts:
+    displayName: パートを並べ替える
+    description: 全パートの新しい並びを渡す。並べ替えたあとも隣り合うグループの括弧だけを残す。
+    requirements: [REQ-032, REQ-035, REQ-036, REQ-037, REQ-040]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      commandId: { type: string, required: true, description: 編集1回ごとに画面が作る ID。再送の判定に使う。 }
+      baseRevision: { type: integer, required: true, description: 利用者が見ているリビジョン。 }
+      parts: { type: "objectRef[]", objectType: Part, required: true, description: 新しい順に並べた全パート。 }
+    rules:
+      - { op: modifyObject, objectType: Part, object: parts, description: order を、渡された並びの順番にする。 }
+      - { op: modifyObject, objectType: Project, object: project, description: リビジョンを1つ上げ、元に戻す履歴に1段積み（100段まで）、やり直しの履歴を消す。 }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること（受け付け済みの編集の再送は、この条件より先に判定する）。
+        requirements: [REQ-035]
+        expr: "baseRevision == project.revision"
+      - description: 同じコマンド ID が、違う内容で使われていないこと（同じ内容の再送は拒否せず、何も変えずに成功する）。
+        requirements: [REQ-036]
+        expr: "none(project.commands, c => c.commandId == commandId && c.content != content)"
+      - description: プロジェクトの全パートを、重複なく1回ずつ含むこと。
+        requirements: [REQ-037]
+    sideEffects:
+      - 同じプロジェクトを開いている別のタブが、最新の状態を読み直す。
+
+  undoEdit:
+    displayName: 元に戻す
+    description: 直前の編集の前の状態に戻す。リビジョンは戻さず、1つ上げる。
+    requirements: [REQ-034, REQ-035]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      baseRevision: { type: integer, required: true }
+    rules:
+      - { op: modifyObject, objectType: Project, object: project, description: 編集内容を直前の編集の前に戻し、その編集をやり直しの履歴へ移し、リビジョンを1つ上げる。 }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+        requirements: [REQ-035]
+        expr: "baseRevision == project.revision"
+      - description: 元に戻せる編集があること。
+        requirements: [REQ-034]
+        expr: "project.undoDepth > 0"
+    sideEffects:
+      - 同じプロジェクトを開いている別のタブが、最新の状態を読み直す。
+
+  redoEdit:
+    displayName: やり直す
+    description: 元に戻した編集をもう一度適用する。リビジョンを1つ上げる。
+    requirements: [REQ-034, REQ-035]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      baseRevision: { type: integer, required: true }
+    rules:
+      - { op: modifyObject, objectType: Project, object: project, description: 最後に元に戻した編集を適用し、元に戻す履歴へ移し、リビジョンを1つ上げる。 }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+        requirements: [REQ-035]
+        expr: "baseRevision == project.revision"
+      - description: やり直せる編集があること。
+        requirements: [REQ-034]
+        expr: "project.redoDepth > 0"
+    sideEffects:
+      - 同じプロジェクトを開いている別のタブが、最新の状態を読み直す。
+
+  saveProject:
+    displayName: 保存する
+    description: 利用者が見ているリビジョンを保存済みとして記録する。編集そのものは、編集したときにすでに残っている。
+    requirements: [REQ-035, REQ-040]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      targetRevision: { type: integer, required: true, description: 利用者が見ているリビジョン。 }
+    rules:
+      - { op: modifyObject, objectType: Project, object: project, set: { savedRevision: $targetRevision } }
+    validations:
+      - description: 見ているリビジョンが、プロジェクトの現在のリビジョンと同じであること。
+        requirements: [REQ-035]
+        expr: "targetRevision == project.revision"
+
+  exportPackage:
+    displayName: .mlight をダウンロードする
+    description: 現在のリビジョンの楽譜、編集内容、警告、原本を .mlight に書き出す。保存済みの時点は変えない。
+    requirements: [REQ-041, REQ-003]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+      fileName: { type: string, required: true, description: 曲名から作る。 }
+    rules:
+      - { op: createObject, objectType: ProjectPackage, set: { fileName: $fileName } }
+      - { op: createLink, linkType: packageProject, from: fileName, to: project }
+    sideEffects:
+      - ブラウザがファイルをダウンロードする。
+
+  deleteProject:
+    displayName: プロジェクトを削除する
+    description: 利用者に確認してから、原本・楽譜・編集内容・警告ごと消す。元に戻せない。
+    requirements: [REQ-043, NFR-002]
+    parameters:
+      project: { type: objectRef, objectType: Project, required: true }
+    rules:
+      - { op: deleteObject, objectType: Project, object: project, description: 原本、楽譜、パート、警告も一緒に消す。 }
+    validations:
+      - description: プロジェクトがあること。
+        requirements: [REQ-043]
+    sideEffects:
+      - 開いている別のタブの一覧からも消える。
+
+  changeNotationView:
+    displayName: 譜面の表示を切り替える
+    description: 表示するパート、記譜音と実音、ズームを切り替える。ズームは範囲の外の値を 0.25〜4 に収める。全パートを外すか全パートを選ぶと、フルスコアになる。再生は続ける。
+    requirements: [REQ-010, REQ-011]
+    parameters:
+      view: { type: objectRef, objectType: NotationView, required: true }
+      parts: { type: "objectRef[]", objectType: Part, description: 空ならフルスコア。 }
+      concertPitch: { type: boolean }
+      zoom: { type: double }
+    rules:
+      - { op: modifyObject, objectType: NotationView, object: view, set: { concertPitch: $concertPitch, zoom: $zoom }, description: 渡された項目だけを変える。 }
+      - { op: createLink, linkType: viewParts, from: view, to: parts, description: それまでのパートの選択を置き換える。 }
+
+  changePrintLayout:
+    displayName: 印刷の設定を変える
+    description: 印刷プレビューの用紙、向き、余白、譜表サイズ、ページ番号、ヘッダー、フッターを変える。ページ番号・ヘッダー・フッターの変更では譜面を組み直さない。
+    requirements: [REQ-012]
+    parameters:
+      layout: { type: objectRef, objectType: PrintLayout, required: true }
+      paper: { type: string, enum: [A4, Letter] }
+      orientation: { type: string, enum: [portrait, landscape] }
+      margins: { type: string, enum: [narrow, normal, wide] }
+      staffSize: { type: integer }
+      pageNumbers: { type: boolean }
+      header: { type: string }
+      footer: { type: string }
+    rules:
+      - { op: modifyObject, objectType: PrintLayout, object: layout, set: { paper: $paper, orientation: $orientation, margins: $margins, staffSize: $staffSize, pageNumbers: $pageNumbers, header: $header, footer: $footer }, description: 渡された項目だけを変える。 }
+
+  startPlayback:
+    displayName: 再生する
+    description: 今の位置から鳴らす。すでに再生中なら何もしない。ループが無ければ、終わりまで来たときに止まって先頭へ戻る。
+    requirements: [REQ-020]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { status: playing } }
+
+  pausePlayback:
+    displayName: 一時停止する
+    description: 位置を保ったまま止める。鳴っている音も止める。再生中でなければ何もしない。
+    requirements: [REQ-020]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { status: paused } }
+
+  stopPlayback:
+    displayName: 停止する
+    description: 止めて先頭へ戻る。鳴っている音も止める。
+    requirements: [REQ-020]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { status: stopped, positionSeconds: 0 } }
+
+  seekPlayback:
+    displayName: 再生位置を移す
+    description: 時間、または譜面の小節を選んで位置を移す。曲の範囲の外は、先頭か終わりに収める。再生中なら、鳴っている音を止めて新しい位置から続ける。ただし A-B ループ中は、ループの範囲に戻る。
+    requirements: [REQ-020]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+      positionSeconds: { type: double, required: true }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { positionSeconds: $positionSeconds } }
+
+  setPlaybackTempo:
+    displayName: テンポ倍率を変える
+    description: 範囲の外の値は 0.25〜2 に収める。再生中に変えても、譜面上の位置は変わらない。
+    requirements: [REQ-021]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+      tempoRate: { type: double, required: true }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { tempoRate: $tempoRate } }
+
+  setPlaybackLoop:
+    displayName: A-B ループを設定する
+    description: 小節単位で範囲を選ぶ。範囲を渡さなければ解除する。再生中で位置が範囲の外なら、範囲の先頭へ移る。
+    requirements: [REQ-021]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+      loopStartSeconds: { type: double }
+      loopEndSeconds: { type: double }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { loopStartSeconds: $loopStartSeconds, loopEndSeconds: $loopEndSeconds } }
+    validations:
+      - description: 範囲が 0.1 秒以上あること（満たさなければ、それまでのループのまま変えない）。
+        requirements: [REQ-021]
+        expr: "loopEndSeconds - loopStartSeconds >= 0.1"
+
+  setMetronome:
+    displayName: メトロノームを切り替える
+    description: 拍ごとにクリックを鳴らす（20 万回まで）。小節の頭は高い音にする。
+    requirements: [REQ-021]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+      metronome: { type: boolean }
+      metronomeVolume: { type: double }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { metronome: $metronome, metronomeVolume: $metronomeVolume }, description: 渡された項目だけを変える。 }
+
+  setMasterVolume:
+    displayName: 全体の音量を変える
+    description: 全パートとメトロノームの音量をまとめて変える。再生を止めずに反映し、範囲の外の値は 0〜1 に収める。
+    requirements: [REQ-020]
+    parameters:
+      session: { type: objectRef, objectType: PlaybackSession, required: true }
+      masterVolume: { type: double, required: true }
+    rules:
+      - { op: modifyObject, objectType: PlaybackSession, object: session, set: { masterVolume: $masterVolume } }
+
+# testdata/trio.musicxml（自作の楽譜）を読み込んだときの例。
+objects:
+  Project:
+    - { projectId: project-trio, title: Trio Fixture, revision: 1, savedRevision: 1, undoDepth: 0, redoDepth: 0, score: score-trio }
+  Score:
+    - { scoreId: score-trio, title: Trio Fixture }
+  Part:
+    - { partId: part-flute, name: Flute, order: 0, percussion: false, volume: 0.8, pan: 0, score: score-trio }
+    - { partId: part-clarinet, name: Clarinet in B♭, order: 1, percussion: false, volume: 0.8, pan: 0, score: score-trio }
+    - { partId: part-cello, name: Cello, order: 2, percussion: false, volume: 0.8, pan: 0, score: score-trio }

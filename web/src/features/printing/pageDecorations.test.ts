@@ -19,6 +19,7 @@ function pages(count: number, withViewBox = true): HTMLElement {
 
 const texts = (root: HTMLElement) => Array.from(root.querySelectorAll("svg")).map((s) => Array.from(s.querySelectorAll("text")).map((t) => t.textContent));
 
+// Ontology: actionTypes.changePrintLayout (REQ-012)
 describe("decoratePages", () => {
   test("numbers every page and repeats header and footer", () => {
     const root = pages(3);

@@ -61,8 +61,12 @@ export function generateDisplayXML(score: CanonicalScore, opts: DisplayOptions =
 
 type Write = (s: string) => void;
 
+/** Characters XML 1.0 has no way to write, and halves of surrogate pairs. */
+// eslint-disable-next-line no-control-regex
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
 export function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return s.replace(NOT_XML, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 /** Go's %g for a float64 (shortest form; exponent from 1e6 or below 1e-4). */

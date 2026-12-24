@@ -1,5 +1,6 @@
 import { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import type { MeasureRect, NotationRenderer, PageMargins, RenderOptions, StaffLabel } from "./NotationRenderer";
+import { installBeamSpacing } from "./beamSpacing";
 import { describeRenderError } from "./renderError";
 
 // OSMD lays out in "units"; one unit is 10 CSS pixels at zoom 1.
@@ -19,6 +20,7 @@ function frame(host: HTMLElement, svg: SVGSVGElement, zoom: number) {
 // only issues an XHR when given a URL, and this app must make zero
 // non-localhost runtime requests (APP_DESIGN.md §17.4, §19.3-7).
 export function createOsmdNotationRenderer(): NotationRenderer {
+  installBeamSpacing();
   let osmd: OpenSheetMusicDisplay | null = null;
   let host: HTMLElement | null = null;
 

@@ -12,6 +12,7 @@ const score = {
 
 const cmd = (commandId: string, baseRevision: number, type: string, payload: unknown): Command => ({ commandId, baseRevision, type, payload });
 
+// Ontology: actionTypes.updateMetadata, actionTypes.updatePart, actionTypes.reorderParts, actionTypes.undoEdit, actionTypes.redoEdit
 describe("edit commands", () => {
   test("apply bumps the revision and marks the state dirty without touching the input", () => {
     const s0 = newState();
@@ -36,7 +37,7 @@ describe("edit commands", () => {
   });
 
   test.each([
-    ["unknown field", "part.update", { partId: "fl", colour: "red" }, "payload"],
+    ["REQ-037 updatePart: unknown field", "part.update", { partId: "fl", colour: "red" }, "payload"],
     ["wrong type", "part.update", { partId: "fl", volume: "loud" }, "payload"],
     ["non-integer program", "part.update", { partId: "fl", program: 1.5 }, "payload"],
     ["unknown part", "part.update", { partId: "zz", name: "x" }, "partId"],
@@ -44,10 +45,10 @@ describe("edit commands", () => {
     ["program out of range", "part.update", { partId: "fl", program: 128 }, "program"],
     ["pan out of range", "part.update", { partId: "fl", pan: 2 }, "pan"],
     ["transpose out of range", "part.update", { partId: "fl", transpose: { chromatic: 40 } }, "transpose"],
-    ["transposing drums", "part.update", { partId: "dr", transpose: { diatonic: -1, chromatic: -2 } }, "transpose"],
-    ["text too long", "score.updateMetadata", { title: "あ".repeat(501) }, "title"],
-    ["reorder missing a part", "part.reorder", { partIds: ["fl"] }, "partIds"],
-    ["reorder with a duplicate", "part.reorder", { partIds: ["fl", "fl"] }, "partIds"],
+    ["REQ-037 updatePart: transposing drums", "part.update", { partId: "dr", transpose: { diatonic: -1, chromatic: -2 } }, "transpose"],
+    ["REQ-037 updateMetadata: text too long", "score.updateMetadata", { title: "あ".repeat(501) }, "title"],
+    ["REQ-037 reorderParts: a missing part", "part.reorder", { partIds: ["fl"] }, "partIds"],
+    ["REQ-037 reorderParts: a duplicate part", "part.reorder", { partIds: ["fl", "fl"] }, "partIds"],
     ["unknown command", "part.delete", {}, "type"],
   ])("rejects %s", (_label, type, payload, field) => {
     try {
@@ -79,6 +80,7 @@ describe("edit commands", () => {
   });
 });
 
+// Ontology: actionTypes.updateParts
 describe("part.updateMany (mixer bulk actions)", () => {
   test("updates several parts as one undo step", () => {
     const s0 = applyCommand(newState(), score, cmd("c1", 1, "part.update", { partId: "fl", muted: true, volume: 0.3 }));
@@ -91,19 +93,70 @@ describe("part.updateMany (mixer bulk actions)", () => {
     expect(back.overlay.parts.dr).toBeUndefined();
   });
 
-  test("is all-or-nothing: one invalid update rejects the whole command", () => {
+  test("REQ-033 updateParts: is all-or-nothing: one invalid update rejects the whole command", () => {
     const s0 = newState();
     expect(() => applyCommand(s0, score, cmd("c1", 1, "part.updateMany", { updates: [{ partId: "fl", volume: 0.5 }, { partId: "dr", volume: 2 }] }))).toThrow(ValidationError);
     expect(s0.overlay.parts.fl).toBeUndefined();
   });
 
   test.each([
-    ["no updates", { updates: [] }],
+    ["REQ-037 updateParts: no updates", { updates: [] }],
     ["unknown part", { updates: [{ partId: "zz", muted: true }] }],
-    ["a part twice", { updates: [{ partId: "fl", muted: true }, { partId: "fl", solo: true }] }],
+    ["REQ-037 updateParts: a part twice", { updates: [{ partId: "fl", muted: true }, { partId: "fl", solo: true }] }],
     ["not a list", { updates: { partId: "fl" } }],
     ["unknown field", { updates: [{ partId: "fl" }], extra: 1 }],
   ])("rejects %s", (_name, payload) => {
     expect(() => applyCommand(newState(), score, cmd("c1", 1, "part.updateMany", payload))).toThrow(ValidationError);
+  });
+});
+
+// The two guards every edit command shares (applyCommand), checked per action.
+describe("guards shared by every edit command", () => {
+  const VALID: [string, string, unknown, unknown][] = [
+    ["updateMetadata", "score.updateMetadata", { title: "A" }, { title: "B" }],
+    ["updatePart", "part.update", { partId: "fl", name: "A" }, { partId: "fl", name: "B" }],
+    ["updateParts", "part.updateMany", { updates: [{ partId: "fl", pan: 0 }] }, { updates: [{ partId: "fl", pan: 1 }] }],
+    ["reorderParts", "part.reorder", { partIds: ["dr", "fl"] }, { partIds: ["fl", "dr"] }],
+  ];
+  const of = (action: string) => VALID.find(([name]) => name === action)!;
+
+  // Named one by one so each validation in the ontology has its own test.
+  test.each([
+    ["REQ-035 updateMetadata: rejects a stale revision", of("updateMetadata")],
+    ["REQ-035 updatePart: rejects a stale revision", of("updatePart")],
+    ["REQ-035 updateParts: rejects a stale revision", of("updateParts")],
+    ["REQ-035 reorderParts: rejects a stale revision", of("reorderParts")],
+  ])("%s", (_name, [, type, payload]) => {
+    expect(applyCommand(newState(), score, cmd("c1", 1, type, payload)).revision).toBe(2);
+    expect(() => applyCommand(newState(), score, cmd("c1", 2, type, payload))).toThrow(/stale/);
+  });
+
+  test.each([
+    ["REQ-036 updateMetadata: rejects a reused command id", of("updateMetadata")],
+    ["REQ-036 updatePart: rejects a reused command id", of("updatePart")],
+    ["REQ-036 updateParts: rejects a reused command id", of("updateParts")],
+    ["REQ-036 reorderParts: rejects a reused command id", of("reorderParts")],
+  ])("%s", (_name, [, type, payload, other]) => {
+    const applied = applyCommand(newState(), score, cmd("c1", 1, type, payload));
+    expect(applyCommand(applied, score, cmd("c1", 1, type, payload))).toBe(applied);
+    expect(() => applyCommand(applied, score, cmd("c1", 2, type, other))).toThrow(/reused/);
+  });
+
+  test("REQ-035 undoEdit: rejects a stale revision", () => {
+    const s = applyCommand(newState(), score, cmd("c1", 1, "score.updateMetadata", { title: "A" }));
+    expect(() => undo(s, 1)).toThrow(/stale/);
+  });
+
+  test("REQ-034 undoEdit: rejects when there is nothing to undo", () => {
+    expect(() => undo(newState(), 1)).toThrow(/nothing to undo/);
+  });
+
+  test("REQ-035 redoEdit: rejects a stale revision", () => {
+    const s = undo(applyCommand(newState(), score, cmd("c1", 1, "score.updateMetadata", { title: "A" })), 2);
+    expect(() => redo(s, 1)).toThrow(/stale/);
+  });
+
+  test("REQ-034 redoEdit: rejects when there is nothing to redo", () => {
+    expect(() => redo(newState(), 1)).toThrow(/nothing to redo/);
   });
 });

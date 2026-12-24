@@ -27,3 +27,5 @@ data/
 
 # Agent runtime state
 .entire/
+
+tmp/

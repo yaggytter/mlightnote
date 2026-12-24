@@ -64,8 +64,8 @@ export function pitchFromMIDI(n: number): Pitch {
 export function transposeFifths(fifths: number, chromatic: number): number {
   let delta = floorMod(chromatic * 7, 12);
   if (delta > 6) delta -= 12;
-  let f = fifths + delta;
-  while (f > 7) f -= 12;
-  while (f < -7) f += 12;
+  const f = fifths + delta;
+  if (f > 7) return f - 12 * Math.ceil((f - 7) / 12);
+  if (f < -7) return f + 12 * Math.ceil((-7 - f) / 12);
   return f;
 }

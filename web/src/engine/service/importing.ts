@@ -1,6 +1,7 @@
 import type { CanonicalScore, ImportReport } from "../domain/types";
 import { parseMIDI } from "../importers/midi/smf";
 import { transcribe } from "../importers/midi/transcribe";
+import { checkScore } from "../domain/validate";
 import { extractMXL, looksLikeMXL } from "../importers/musicxml/mxl";
 import { parseMusicXML } from "../importers/musicxml/parser";
 import { looksLikeMlight, MLIGHT_MIME_TYPE } from "../mlight/archive";
@@ -19,10 +20,12 @@ export const MEDIA_MIDI = "audio/midi";
 export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
 const SNIFF_BYTES = 4096;
 
+// Ontology: actionTypes.importScore (REQ-002)
 export function detectMediaType(data: Uint8Array): string {
   if (data.length >= 4 && String.fromCharCode(...data.subarray(0, 4)) === "MThd") return MEDIA_MIDI;
-  if (looksLikeMlight(data)) return MLIGHT_MIME_TYPE;
+  // .mxl first: both may start with a mimetype entry, but only an .mxl has a container.xml.
   if (looksLikeMXL(data)) return MEDIA_MXL;
+  if (looksLikeMlight(data)) return MLIGHT_MIME_TYPE;
   const head = new TextDecoder("latin1").decode(data.subarray(0, SNIFF_BYTES));
   return head.includes("<score-partwise") ? MEDIA_MUSICXML : "";
 }
@@ -41,6 +44,12 @@ export interface Parsed {
   report: ImportReport;
 }
 
+/** Values a file may hold but no real score does must not reach the app (REQ-008). */
+function checked(parsed: Parsed): Parsed {
+  checkScore(parsed.score);
+  return parsed;
+}
+
 export function parseScore(mediaType: string, data: Uint8Array): Parsed {
   if (mediaType === MEDIA_MIDI) return parseMidi(data);
   let xml = data;
@@ -52,7 +61,7 @@ export function parseScore(mediaType: string, data: Uint8Array): Parsed {
     }
   }
   try {
-    return parseMusicXML(decodeXMLBytes(xml));
+    return checked(parseMusicXML(decodeXMLBytes(xml)));
   } catch {
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MusicXMLを解析できませんでした。ファイルが壊れているか、対応していない構造の可能性があります。");
   }
@@ -75,8 +84,11 @@ function parseMidi(data: Uint8Array): Parsed {
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIファイルを解析できませんでした。ファイルが壊れている可能性があります。");
   }
   try {
-    return transcribe(file);
-  } catch {
+    return checked(transcribe(file));
+  } catch (e) {
+    if (e instanceof Error && /too long/.test(e.message)) {
+      throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIから譜面を採譜できませんでした。曲が長すぎるか、音やパートが多すぎます。");
+    }
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIから譜面を採譜できませんでした。");
   }
 }

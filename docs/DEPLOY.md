@@ -45,7 +45,7 @@ MLIGHTNOTE_BASE=/mlightnote/ npm run build --workspace mlightnote-web
 アプリは、読み込んだ後に外部と通信せず、インラインのスクリプトやスタイルも使いません。そのため、次の厳しいヘッダーで動きます。
 
 ```text
-Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 ```

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clampZoom, ZOOM_MAX, ZOOM_MIN } from "./ViewToolbar";
 import { pageFormatFor } from "../printing/PrintView";
 
+// Ontology: actionTypes.changeNotationView (REQ-010)
 describe("clampZoom", () => {
   it("keeps zoom within the 25%–400% range from APP_DESIGN.md §7.4", () => {
     expect(clampZoom(0.1)).toBe(ZOOM_MIN);

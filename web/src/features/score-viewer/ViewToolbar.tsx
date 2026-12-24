@@ -26,6 +26,7 @@ export function clampZoom(zoom: number): number {
   return Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) * 100) / 100;
 }
 
+// Ontology: actionTypes.changeNotationView (REQ-010, REQ-011)
 export function ViewToolbar({
   parts,
   selectedPartIds,

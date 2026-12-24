@@ -5,6 +5,9 @@ import type { RawNote } from "./notes";
 // Key detection (declared FF 59 at tick 0, otherwise Krumhansl–Schmuckler
 // on duration-weighted pitch classes) and key-aware spelling.
 
+/** The most sharps or flats MIDI defines; anything else is damage. */
+const MAX_FIFTHS = 7;
+
 export interface Key {
   fifths: number;
   minor: boolean;
@@ -18,7 +21,7 @@ const MAJOR_FIFTHS_BY_TONIC = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
 export function detectKey(file: MIDIFile, notes: RawNote[]): { key: Key; declared: boolean } | null {
   for (const tr of file.tracks) {
     for (const e of tr.events) {
-      if (e.kind === EventKind.KeySignature && e.tick === 0) return { key: { fifths: e.keyFifths, minor: e.keyMinor }, declared: true };
+      if (e.kind === EventKind.KeySignature && e.tick === 0 && Math.abs(e.keyFifths) <= MAX_FIFTHS) return { key: { fifths: e.keyFifths, minor: e.keyMinor }, declared: true };
     }
   }
   const hist = new Array<number>(12).fill(0);

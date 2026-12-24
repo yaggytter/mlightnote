@@ -1,10 +1,12 @@
 import "fake-indexeddb/auto";
+import { unzipSync, zipSync } from "fflate";
 import { IDBFactory } from "fake-indexeddb";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 import { IndexedDBStore, openDatabase } from "../storage/db";
-import { REPO_ROOT } from "../testing/golden";
+import { fixtures, goldenRaw, REPO_ROOT } from "../testing/golden";
+import { MAX_IMPORT_BYTES } from "./importing";
 import { EngineService } from "./service";
 
 // Ports the scenarios of the Go httpapi tests onto the in-browser service.
@@ -29,6 +31,7 @@ beforeEach(async () => {
 
 const expectCode = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code });
 
+// Ontology: actionTypes.importScore, actionTypes.openPackage, actionTypes.exportPackage, actionTypes.saveProject, actionTypes.deleteProject
 describe("EngineService", () => {
   test("edit, save, download and reopen as a new project", async () => {
     const project = await service.importFile("song.xml", bytes(EDIT_FIXTURE));
@@ -69,7 +72,7 @@ describe("EngineService", () => {
     expect(rst.dirty).toBe(false);
   });
 
-  test("save refuses a revision the user didn't see", async () => {
+  test("REQ-035 saveProject: refuses a revision the user didn't see", async () => {
     const project = await service.importFile("song.xml", bytes(EDIT_FIXTURE));
     await service.command(project.id, { commandId: "c1", baseRevision: 1, type: "score.updateMetadata", payload: { composer: "X" } });
     await expectCode(service.save(project.id, 1), "REVISION_CONFLICT");
@@ -157,7 +160,43 @@ describe("EngineService", () => {
     expect(plan.parts.some((p) => p.percussion)).toBe(true);
   });
 
-  test("rejects what it can't read, and stores nothing", async () => {
+  test("REQ-006 importScore: rejects a file over 50 MiB, and stores nothing", async () => {
+    await expectCode(service.importFile("big.xml", new Uint8Array(MAX_IMPORT_BYTES + 1)), "IMPORT_INVALID_UPLOAD");
+    expect(await service.listProjects()).toEqual([]);
+  });
+
+  test("REQ-002 importScore: takes an .mxl that starts with a mimetype entry for an .mxl, not a .mlight", async () => {
+    const data = testdata("trio.mxl");
+    expect(Object.keys(unzipSync(data))[0]).toBe("mimetype");
+
+    const project = await service.importFile("trio.mxl", data);
+
+    expect(project.title).toBe("Trio Fixture");
+    expect(partNames(await service.render(project.id))).toHaveLength(3);
+  });
+
+  test("REQ-006 importScore: rejects an .mxl compressed more than 200 times, and stores nothing", async () => {
+    const files = unzipSync(testdata("trio.mxl"));
+    const score = files["score/trio.musicxml"];
+    const padded = new Uint8Array(4 << 20).fill(0x20); // trailing spaces: still valid XML
+    padded.set(score);
+    const bomb = zipSync({ ...files, "score/trio.musicxml": padded });
+    await expectCode(service.importFile("bomb.mxl", bomb), "IMPORT_INVALID_MXL");
+    expect(await service.listProjects()).toEqual([]);
+
+    // The same archive without the padding is fine: only the ratio was wrong.
+    await service.importFile("trio.mxl", zipSync(files));
+    expect(await service.listProjects()).toHaveLength(1);
+  });
+
+  test("REQ-006 openPackage: rejects a package over 50 MiB, and stores nothing", async () => {
+    const data = new Uint8Array(MAX_IMPORT_BYTES + 1);
+    data.set(goldenRaw(fixtures().find((f) => goldenRaw(f, "package.mlight"))!, "package.mlight")!);
+    await expectCode(service.importFile("big.mlight", data), "IMPORT_INVALID_UPLOAD");
+    expect(await service.listProjects()).toEqual([]);
+  });
+
+  test("REQ-002 importScore: rejects what it can't read, and stores nothing", async () => {
     await expectCode(service.importFile("a.txt", bytes("hello")), "IMPORT_UNSUPPORTED_FORMAT");
     await expectCode(service.importFile("a.xml", bytes("<score-partwise><part")), "IMPORT_PARSE_FAILED");
     await expectCode(service.importFile("a.mid", bytes("MThd\0\0\0\x06\0\x02\0\x01\x01\xe0")), "IMPORT_UNSUPPORTED_MIDI_FORMAT");
@@ -167,7 +206,7 @@ describe("EngineService", () => {
     expect(await service.listProjects()).toHaveLength(1);
   });
 
-  test("deletes a project; unknown and malformed ids are not found", async () => {
+  test("REQ-043 deleteProject: deletes a project; unknown and malformed ids are not found", async () => {
     const project = await service.importFile("song.xml", bytes(EDIT_FIXTURE));
     await service.deleteProject(project.id);
     expect(await service.listProjects()).toEqual([]);

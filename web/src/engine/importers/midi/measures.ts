@@ -17,9 +17,46 @@ export interface MeasureInfo {
 
 /** Guards the browser against absurdly long (malformed) files. */
 const MAX_MEASURES = 20000;
+/** As in domain/validate.ts, which only sees the first time signature. */
+const MAX_BEAT_TYPE = 256;
+/** Across all parts, counting a long measure once per whole note: each is notes or rests to build. */
+const MAX_TOTAL_MEASURES = 200_000;
+
+export function checkTotalLength(measures: MeasureInfo[], parts: number, division: number): void {
+  const wholeNotes = measures[measures.length - 1].endTick / (division * 4);
+  if (Math.max(measures.length, wholeNotes) * parts > MAX_TOTAL_MEASURES) throw new MIDIError("midi: file is too long to transcribe");
+}
+
+/** Notes, rests and tempo marks in a whole transcription: about a kilobyte of memory each. */
+const MAX_EVENTS = 500_000;
+
+export class EventBudget {
+  private left: number;
+
+  constructor(max = MAX_EVENTS) {
+    this.left = max;
+  }
+
+  spend(events: number): void {
+    this.left -= events;
+    if (this.left < 0) throw new MIDIError("midi: file is too long to transcribe");
+  }
+}
+
+/** The measure holding a tick, or -1 past the end. */
+export function measureAt(measures: MeasureInfo[], tick: number): number {
+  let lo = 0;
+  for (let hi = measures.length - 1; lo < hi; ) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measures[mid].startTick <= tick) lo = mid;
+    else hi = mid - 1;
+  }
+  return tick >= measures[lo].startTick && tick < measures[lo].endTick ? lo : -1;
+}
 
 export function collectTimeSignatures(file: MIDIFile): { tick: number; num: number; den: number }[] {
   const out = file.tracks.flatMap((tr) => tr.events.filter((e) => e.kind === EventKind.TimeSignature).map((e) => ({ tick: e.tick, num: e.timeSigNum, den: e.timeSigDen })));
+  if (out.some((t) => t.den > MAX_BEAT_TYPE)) throw new MIDIError("midi: time signature out of range");
   return out.sort((a, b) => a.tick - b.tick);
 }
 
@@ -55,13 +92,14 @@ interface Placed extends Shape {
 
 function splitAcrossMeasures(start: number, end: number, measures: MeasureInfo[], l: Layout, staff: number): Placed[] {
   const out: Placed[] = [];
-  measures.forEach((info, mi) => {
-    if (end <= info.startTick || start >= info.endTick) return;
+  for (let mi = Math.max(0, measureAt(measures, start)); mi < measures.length && measures[mi].startTick < end; mi++) {
+    const info = measures[mi];
+    if (start >= info.endTick) continue;
     const clipStart = Math.max(start, info.startTick) - info.startTick;
     const clipEnd = Math.min(end, info.endTick) - info.startTick;
-    if (clipEnd <= clipStart) return;
+    if (clipEnd <= clipStart) continue;
     for (const seg of segments(l, staff, mi, info, clipStart, clipEnd)) for (const sh of shapes(l, seg)) out.push({ ...sh, measureIdx: mi });
-  });
+  }
   return out;
 }
 
@@ -84,6 +122,7 @@ export function buildMeasures(
   gridTicks: number,
   division: number,
   key: Key | null,
+  budget: EventBudget,
 ): Measure[] {
   const speller = new Speller(key ?? { fifths: 0, minor: false });
   const sixteenthTicks = Math.trunc(division / 4);
@@ -103,7 +142,8 @@ export function buildMeasures(
       return { start: qs, end: qe, pitch: n.pitch, tieStart: false, tieStop: false };
     });
     if (spec(lane).drums) quantized = drumLengths(quantized, division, gridTicks);
-    for (const n of blockChords(quantized)) {
+    // Straight ends lie on 16ths, so the wider triplet step changes nothing for them.
+    for (const n of blockChords(quantized, Math.max(gridTicks, l.tripletTicks))) {
       let pieces = splitAcrossMeasures(n.start, n.end, measures, l, lane);
       let { tieStart, tieStop } = n;
       if (spec(lane).drums && pieces.length > 1) {
@@ -111,6 +151,7 @@ export function buildMeasures(
         pieces = pieces.slice(0, 1);
         tieStart = tieStop = false;
       }
+      budget.spend(pieces.length);
       const pitch = speller.spell(n.pitch);
       pieces.forEach((p, i) => {
         const k = `${p.measureIdx}/${lane}`;
@@ -159,7 +200,11 @@ export function buildMeasures(
     const voices = [];
     for (const id of laneIDs) {
       const ls = spec(id);
-      const drafts = fillRests(buckets.get(`${mi}/${id}`) ?? [], measureTicks, (offset, length) => restDrafts(l, id, mi, info, offset, length));
+      const drafts = fillRests(buckets.get(`${mi}/${id}`) ?? [], measureTicks, (offset, length) => {
+        const rests = restDrafts(l, id, mi, info, offset, length);
+        budget.spend(rests.length);
+        return rests;
+      });
       if (drafts.length === 0) continue;
       let events = draftsToEvents(drafts, division, ls.staff, ls.voice);
       const bt = beatTicks(l, info);
