@@ -21,6 +21,7 @@ import {
   type Voice,
 } from "../../domain/types";
 import { gmDrum } from "../../domain/drums";
+import { withWholeBeats } from "./beams";
 import { withReadableClefs } from "./clefs";
 
 // Generates the display MusicXML the notation renderer draws (APP_DESIGN.md
@@ -148,7 +149,7 @@ function writeDrumInstruments(w: Write, part: Part) {
 function writePart(w: Write, part: Part, concert: boolean) {
   w(`  <part id="${esc(part.ID)}">\n`);
   let transpose = part.Instrument.Transpose;
-  for (const m of withReadableClefs(part)) {
+  for (const m of withWholeBeats(withReadableClefs(part))) {
     for (const a of m.AttributeChanges ?? []) if (a.Transpose) transpose = a.Transpose;
     writeMeasure(w, m, concert, transpose, part.ID);
   }
