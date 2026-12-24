@@ -42,6 +42,7 @@
 テスト（2026-12-24 時点）：Vitest 181件（Go 版との一致テストを含む）、E2E 23件（Playwright、開発サーバー。実在の曲が無い環境では 12件がスキップされ 11件）、本番ビルドのスモークテスト2件（nginx＋CSP）。すべて成功。CI（GitHub Actions）で同じものを実行する。
 テスト（2026-12-24 時点）：Vitest 187件（Go 版との一致テストを含む）、E2E 24件（Playwright、開発サーバー。実在の曲が無い環境では 12件がスキップされ 12件）、本番ビルドのスモークテスト2件（nginx＋CSP）。すべて成功。CI（GitHub Actions）で同じものを実行する。
 テスト（2026-12-24 時点）：Vitest 188件（Go 版との一致テストを含む）、E2E 24件（Playwright、開発サーバー。実在の曲が無い環境では 12件がスキップされ 12件）、本番ビルドのスモークテスト2件（nginx＋CSP）。すべて成功。CI（GitHub Actions）で同じものを実行する。
+テスト（2026-12-24 時点）：Vitest 193件（Go 版との一致テストを含む）、E2E 24件（Playwright、開発サーバー。実在の曲が無い環境では 12件がスキップされ 12件）、本番ビルドのスモークテスト2件（nginx＋CSP）。すべて成功。CI（GitHub Actions）で同じものを実行する。
 
 ### 0.2 機能別チェックリスト（§22 の要約）
 
@@ -117,6 +118,7 @@
 | 2026-12-24 | オントロジー駆動開発を導入。現状の仕様と実装から要件一覧とオントロジー（`ontology/`）を起こし、実装とテストに `// Ontology:` コメントを付けた。`make ontology` と CI で、オントロジーの検証、実装・テストへのトレース、拒否条件ごとのテストの有無を確かめる。足りなかった拒否条件のテスト（50 MiB 超の取り込み、編集操作ごとのリビジョン競合と ID の再利用など）を追加。挙動の変更は無い |
 | 2026-12-24 | 利用者の指摘（16分音符が4つ続くところの見た目が不自然）を修正。(1) 重なった連桁が1本の太い帯に見えていた → 間隔を広げ、符幹を伸ばした（§7.4、REQ-013）。(2) MIDI の和音で離鍵が16分音符1つだけずれると「16分音符＋タイ」が並んでいた → 長いほうに揃える（§7.3 の手順7、REQ-007）。揃えた長さは再生にも使う。取り込み済みの曲は読み込み直すと反映される。golden データは変わらない |
 | 2026-12-24 | 先頭に `mimetype` エントリを持つ `.mxl` を `.mlight` と誤認し、「破損している」と拒否していたのを修正（REQ-002）。`META-INF/container.xml` があれば `.mxl` とみなす。既存の一致テストは解析処理を直接呼ぶため、見逃していた |
+| 2026-12-24 | セキュリティとサプライチェーンの強化。脆弱性の報告がある開発依存（vite、vitest、Playwright など11件）を修正版へ更新し、`fflate`・`react` も最新の修正版にした。インストールスクリプトの停止、CI アクションと基底イメージの固定、CI の監査を必須化、Dependabot、サポートの終わった nginx 1.27 から 1.30 への更新、CSP に `form-action 'none'` を追加（§16.1、§16.6） |
 
 ## 1. 文書の目的
 
@@ -1081,7 +1083,7 @@ web/src/engine/
 ### 16.1 配信とネットワーク
 
 - すべての応答に次のヘッダーを付ける（ローカルは `deploy/nginx.conf`、公開は `web/public/_headers`。2つの CSP は同一に保ち、テストで一致を確認する）。
-  - `Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`
+  - `Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: no-referrer`
 - スクリプトとスタイルをインラインに頼らない（印刷の `@page` も constructable stylesheet で与える）。
@@ -1123,7 +1125,13 @@ web/src/engine/
 
 ### 16.6 依存関係と資源の消費（改訂：旧 API abuse防止）
 
-- 本番の依存は fflate、opensheetmusicdisplay、react、react-dom、saxes の5つだけ。`make vuln`（`npm audit --omit=dev`）で脆弱性を確認する。
+- 本番の依存は fflate、opensheetmusicdisplay、react、react-dom、saxes の5つだけ。`make vuln` で、開発用も含めた既知の脆弱性と、レジストリの署名を確認する（CI では失敗したら止める）。
+- **サプライチェーン：** 次の規則を `web/src/test/supplyChain.test.ts` で守る。
+  - 依存は正確な版で指定し、ロックファイルの全パッケージに npm レジストリの URL とチェックサムを付ける。ロックファイルに抜けがあると `npm audit` はそれを黙って飛ばすため、抜けが無いことも確かめる。
+  - 依存のインストールスクリプトを実行しない（`.npmrc` の `ignore-scripts`）。
+  - CI のアクションはコミット、Docker の基底イメージはダイジェストで固定する。
+  - 公開から14日たっていない版を取り込まない（`.npmrc` の `min-release-age`、Dependabot の `cooldown`）。脆弱性の修正は待たない。
+  - OSMD の任意依存 `gl`（Node での描画用）はアプリで使わないため、ロックファイルに入れない。`gl` と一緒に `node-gyp`、`tar` など約40個が外れる。更新で戻っても古い `tar` は入らない（`overrides`）。
 - 巨大な入力は上限（§7.1 FR-IMP-004）で止め、処理は Worker で行う。
 - エラーのメッセージに内部の実装を出さない。
 

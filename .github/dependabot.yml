@@ -1,14 +1,14 @@
+# Security updates arrive at once; routine ones wait two weeks, so that a
+# hijacked release has time to be noticed (APP_DESIGN.md §16.6).
+#
 # The npm packages live in one workspace (root package.json + web/) with a
 # single lock file at the root, so Dependabot must look at "/", not "/web".
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    schedule:
-      interval: weekly
-    # Do not pick up a release in its first days (supply-chain safety).
-    cooldown:
-      default-days: 7
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }
     groups:
       # react and react-dom must move together: React refuses to run when
       # their versions differ.
@@ -19,8 +19,12 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: monthly
+    schedule: { interval: monthly }
+    cooldown: { default-days: 14 }
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: { interval: weekly }
+    cooldown: { default-days: 14 }

@@ -55,8 +55,8 @@ every change) live in `CLAUDE.local.md`, which is not committed.
 - `make deploy`: the production build behind nginx and its CSP in Docker
   (http://127.0.0.1:8080), then a browser smoke test against it
   (`e2e-docker/`).
-- `make vuln`: npm audit of the production dependencies, before a
-  release.
+- `make vuln`: npm audit of all dependencies (build tools too) and the
+  registry signatures. Supply-chain rules are in APP_DESIGN.md §16.6.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every pull
   request.
 

@@ -1,8 +1,10 @@
 .PHONY: ontology ontology-check ontology-commits vuln web-test web-typecheck web-build web-dev e2e test verify deploy docker-smoke
 
-# Dependency vulnerability scan of production dependencies.
+# Known vulnerabilities (build tools too: they write what we publish), and
+# the registry's signatures on what is installed.
 vuln:
-	npm audit --omit=dev
+	npm audit --audit-level=high
+	npm audit signatures
 
 web-test:
 	npm run test --workspace mlightnote-web
