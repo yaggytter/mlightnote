@@ -233,7 +233,7 @@ actionTypes:
       - description: ファイルが 50 MiB 以下であること。
         requirements: [REQ-006]
         expr: "size <= 52428800"
-      - description: .mxl が ZIP の上限（展開後 200 MiB、1,000 エントリ、圧縮率 200 倍）を超えないこと。
+      - description: .mxl が ZIP の上限（展開後 200 MiB、1,000 エントリ、読み出すエントリの圧縮率 200 倍）を超えないこと。
         requirements: [REQ-006]
       - description: 中身が対応する形式（score-partwise の MusicXML、.mxl、SMF Format 0/1 で PPQ の MIDI）で、最後まで解析できること。
         requirements: [REQ-002]
