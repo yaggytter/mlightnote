@@ -3,7 +3,7 @@ import { rat } from "../../domain/rational";
 import { emptyInstrument, emptyMetadata, type CanonicalScore, type ClefSpec, type Direction, type ImportReport, type ImportWarning, type InstrumentDefinition, type Part } from "../../domain/types";
 import { GM_PROGRAM_NAMES } from "../../../shared/gm";
 import { detectKey, type Key } from "./key";
-import { buildMeasures, checkTotalLength, collectTimeSignatures, computeMeasureBoundaries, measureAt, type MeasureInfo } from "./measures";
+import { buildMeasures, EventBudget, checkTotalLength, collectTimeSignatures, computeMeasureBoundaries, measureAt, type MeasureInfo } from "./measures";
 import { pairNotes, type RawNote } from "./notes";
 import { EventKind, MIDIError, type MIDIEvent, type MIDIFile } from "./smf";
 import { DRUM_LANES, splitDrumLanes, type LaneSpec } from "./voicing";
@@ -44,6 +44,7 @@ export function transcribe(file: MIDIFile): { score: CanonicalScore; report: Imp
   if (sources.length === 0) throw new MIDIError("midi: no note-on events found in any track");
   checkTotalLength(boundaries, sources.length, file.division);
 
+  const budget = new EventBudget();
   const allNotes = sources.filter((s) => !isPercussion(s)).flatMap((s) => s.notes);
   let key: Key | null = null;
   const detected = detectKey(file, allNotes);
@@ -61,7 +62,7 @@ export function transcribe(file: MIDIFile): { score: CanonicalScore; report: Imp
       [1, sources[0].notes],
       [2, sources[1].notes],
     ]);
-    parts.push(buildPart(staves, null, null, sourceInstrument(sources[0]), "パート 1", boundaries, gridTicks, file.division, key));
+    parts.push(buildPart(staves, null, null, sourceInstrument(sources[0]), "パート 1", boundaries, gridTicks, file.division, key, budget));
     warnings.push(info("2つのトラックを大譜表（1パート2段）として統合しました。"));
   } else {
     const perTrack = sourcesPerTrack(sources);
@@ -69,14 +70,14 @@ export function transcribe(file: MIDIFile): { score: CanonicalScore; report: Imp
     sources.forEach((src, i) => {
       const { staves, lanes, clefs } = staffLayout(src);
       const partKey = isPercussion(src) ? null : key; // a drum staff carries no key signature
-      parts.push(buildPart(staves, lanes, clefs, sourceInstrument(src), names[i], boundaries, gridTicks, file.division, partKey));
+      parts.push(buildPart(staves, lanes, clefs, sourceInstrument(src), names[i], boundaries, gridTicks, file.division, partKey, budget));
     });
     if (sources.length > 1 && perTrack.size < sources.length) {
       warnings.push(info(`1つのトラックに複数のチャンネルがあったため、チャンネルごとに${sources.length}パートへ分けました。`));
     }
   }
 
-  for (const part of parts) addTempoDirections(part, file, boundaries);
+  for (const part of parts) addTempoDirections(part, file, boundaries, budget);
 
   return {
     score: { Metadata: emptyMetadata(), PartGroups: null, Parts: parts },
@@ -85,7 +86,7 @@ export function transcribe(file: MIDIFile): { score: CanonicalScore; report: Imp
 }
 
 /** Tempo meta events become metronome directions on every part. */
-function addTempoDirections(part: Part, file: MIDIFile, measures: MeasureInfo[]): void {
+function addTempoDirections(part: Part, file: MIDIFile, measures: MeasureInfo[], budget: EventBudget): void {
   const partMeasures = part.Measures ?? [];
   const added = new Map<number, Direction[]>();
   for (const tr of file.tracks) {
@@ -94,6 +95,7 @@ function addTempoDirections(part: Part, file: MIDIFile, measures: MeasureInfo[])
       const mi = measureAt(measures, e.tick);
       if (mi < 0 || mi >= partMeasures.length) continue;
       const bpm = 60_000_000 / e.tempoUSPQ;
+      budget.spend(1);
       if (!added.has(mi)) added.set(mi, []);
       added.get(mi)!.push({
         ID: newID(),
@@ -212,8 +214,9 @@ function buildPart(
   gridTicks: number,
   division: number,
   key: Key | null,
+  budget: EventBudget,
 ): Part {
   // Go evaluates the composite literal's ID before calling buildMeasures.
   const id = newID();
-  return { ID: id, SourceID: "", Name: name, Abbreviation: "", Order: 0, Instrument: inst, Measures: buildMeasures(staves, lanes, clefs, measures, gridTicks, division, key) };
+  return { ID: id, SourceID: "", Name: name, Abbreviation: "", Order: 0, Instrument: inst, Measures: buildMeasures(staves, lanes, clefs, measures, gridTicks, division, key, budget) };
 }

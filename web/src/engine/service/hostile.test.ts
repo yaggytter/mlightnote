@@ -3,6 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, test } from "vitest";
 import { autoAbbreviation } from "../domain/abbreviation";
 import { transposeFifths } from "../domain/pitch";
+import { withReadableClefs } from "../exporters/displayxml/clefs";
 import { esc } from "../exporters/displayxml/generator";
 import { readMlight, writeMlight, type MlightPackage } from "../mlight/archive";
 import { generatePlan, MAX_CLICKS } from "../playback/plan";
@@ -65,6 +66,24 @@ describe("hostile MusicXML and MIDI", () => {
       [0x00, 0xff, 0x2f, 0x00],
     ]);
     expect(() => parseScore(MEDIA_MIDI, file)).toThrow(/採譜できませんでした/); // read, but too long to transcribe
+  });
+
+  test("REQ-008 importScore: rejects a tiny MIDI whose held chord would fill hundreds of thousands of tied notes", () => {
+    const pitches = Array.from({ length: 32 }, (_, i) => 40 + i);
+    const file = smf(24, [
+      [0x00, 0xff, 0x58, 0x04, 255, 0, 24, 8],
+      ...pitches.map((p) => [0x00, 0x90, p, 64]),
+      ...pitches.map((p, i) => [...(i === 0 ? vlq(400 * 255 * 96) : [0]), 0x80, p, 0]),
+      [0x00, 0xff, 0x2f, 0x00],
+    ]);
+    expect(() => parseScore(MEDIA_MIDI, file)).toThrow(/曲が長すぎる/);
+  });
+
+  test("a MIDI key signature out of range is ignored, not a reason to reject", () => {
+    const file = smf(480, [[0x00, 0xff, 0x59, 0x02, 60, 0], [0x00, 0x90, 60, 64], [0x83, 0x60, 0x80, 60, 0], [0x00, 0xff, 0x2f, 0x00]]);
+    const { score, report } = parseScore(MEDIA_MIDI, file);
+    expect(Math.abs(score.Parts![0].Measures![0].AttributeChanges![0].Key!.Fifths)).toBeLessThanOrEqual(7);
+    expect(report.Warnings!.some((w) => w.Element === "key")).toBe(true);
   });
 
   test("tens of thousands of tempo changes import in reasonable time", () => {
@@ -139,6 +158,31 @@ describe("work that must stay bounded", () => {
     const { score } = parseScore(MEDIA_MUSICXML, bytes(musicXML("<time><beats>4</beats><beat-type>4</beat-type></time>")));
     score.Parts![0].Measures![0].AttributeChanges![0].Time = { Beats: MAX_CLICKS * 2, BeatType: 4 };
     expect(generatePlan(score).clicks).toHaveLength(MAX_CLICKS);
+  });
+
+  test("crowded MusicXML stays fast to open", () => {
+    const N = 20_000;
+    const mark = "<direction><direction-type><dynamics><p/></dynamics></direction-type></direction>";
+    const clef = (i: number) => `<attributes><clef><sign>${i % 2 ? "G" : "F"}</sign><line>${i % 2 ? 2 : 4}</line></clef></attributes>`;
+    const note = "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>";
+    const body = Array.from({ length: N }, (_, i) => mark + clef(i) + note).join("");
+    const xml = `<score-partwise><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>16</divisions></attributes>${body}</measure></part></score-partwise>`;
+    const { score } = parseScore(MEDIA_MUSICXML, bytes(xml));
+
+    const started = performance.now();
+    generatePlan(score);
+    withReadableClefs(score.Parts![0]);
+    expect(performance.now() - started).toBeLessThan(1500); // many seconds before
+  });
+
+  test("thousands of short parts beside a long one stay fast to open", () => {
+    const measure = '<measure number="1"/>';
+    const xml = `<score-partwise><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list>${`<part id="P1">${measure}</part>`.repeat(5000)}<part id="P1">${measure.repeat(50_000)}</part></score-partwise>`;
+    const { score } = parseScore(MEDIA_MUSICXML, bytes(xml));
+
+    const started = performance.now();
+    generatePlan(score);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("a long part name abbreviates quickly", () => {

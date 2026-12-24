@@ -59,6 +59,18 @@ function unhelpfulClefChanges(part: Part): Set<string> {
     }),
   );
   const skip = new Set<string>();
+  const nextMeasure: (number | undefined)[] = []; // where the same staff's next change is
+  const later = new Map<number, number>();
+  for (let i = changes.length - 1; i >= 0; i--) {
+    nextMeasure[i] = later.get(changes[i].clef.Staff);
+    later.set(changes[i].clef.Staff, changes[i].measure);
+  }
+  const costs = new Map<string, number | null>(); // many changes in one measure weigh the same notes
+  const cost = (staff: number, from: number, to: number, c: ClefSpec): number | null => {
+    const id = `${staff}/${from}/${to}/${c.Sign}/${c.Line}`;
+    if (!costs.has(id)) costs.set(id, ledgerCost(part, staff, from, to, c));
+    return costs.get(id)!;
+  };
   changes.forEach((ch, i) => {
     const staff = ch.clef.Staff;
     const old = current.get(staff)!;
@@ -68,10 +80,10 @@ function unhelpfulClefChanges(part: Part): Set<string> {
       return;
     }
     let end = (part.Measures ?? []).length;
-    const next = changes.slice(i + 1).find((n) => n.clef.Staff === staff);
-    if (next) end = Math.max(next.measure, ch.measure + 1);
-    const newCost = ledgerCost(part, staff, ch.measure, end, ch.clef);
-    const oldCost = ledgerCost(part, staff, ch.measure, end, old);
+    const next = nextMeasure[i];
+    if (next !== undefined) end = Math.max(next, ch.measure + 1);
+    const newCost = cost(staff, ch.measure, end, ch.clef);
+    const oldCost = cost(staff, ch.measure, end, old);
     if (newCost !== null && oldCost !== null && newCost >= oldCost) {
       skip.add(k);
       return;

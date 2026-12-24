@@ -25,6 +25,22 @@ export function checkTotalLength(measures: MeasureInfo[], parts: number, divisio
   if (Math.max(measures.length, wholeNotes) * parts > MAX_TOTAL_MEASURES) throw new MIDIError("midi: file is too long to transcribe");
 }
 
+/** Notes, rests and tempo marks in a whole transcription: about a kilobyte of memory each. */
+const MAX_EVENTS = 500_000;
+
+export class EventBudget {
+  private left: number;
+
+  constructor(max = MAX_EVENTS) {
+    this.left = max;
+  }
+
+  spend(events: number): void {
+    this.left -= events;
+    if (this.left < 0) throw new MIDIError("midi: file is too long to transcribe");
+  }
+}
+
 /** The measure holding a tick, or -1 past the end. */
 export function measureAt(measures: MeasureInfo[], tick: number): number {
   let lo = 0;
@@ -73,13 +89,14 @@ interface Placed extends Shape {
 
 function splitAcrossMeasures(start: number, end: number, measures: MeasureInfo[], l: Layout, staff: number): Placed[] {
   const out: Placed[] = [];
-  measures.forEach((info, mi) => {
-    if (end <= info.startTick || start >= info.endTick) return;
+  for (let mi = Math.max(0, measureAt(measures, start)); mi < measures.length && measures[mi].startTick < end; mi++) {
+    const info = measures[mi];
+    if (start >= info.endTick) continue;
     const clipStart = Math.max(start, info.startTick) - info.startTick;
     const clipEnd = Math.min(end, info.endTick) - info.startTick;
-    if (clipEnd <= clipStart) return;
+    if (clipEnd <= clipStart) continue;
     for (const seg of segments(l, staff, mi, info, clipStart, clipEnd)) for (const sh of shapes(l, seg)) out.push({ ...sh, measureIdx: mi });
-  });
+  }
   return out;
 }
 
@@ -102,6 +119,7 @@ export function buildMeasures(
   gridTicks: number,
   division: number,
   key: Key | null,
+  budget = new EventBudget(),
 ): Measure[] {
   const speller = new Speller(key ?? { fifths: 0, minor: false });
   const sixteenthTicks = Math.trunc(division / 4);
@@ -130,6 +148,7 @@ export function buildMeasures(
         pieces = pieces.slice(0, 1);
         tieStart = tieStop = false;
       }
+      budget.spend(pieces.length);
       const pitch = speller.spell(n.pitch);
       pieces.forEach((p, i) => {
         const k = `${p.measureIdx}/${lane}`;
@@ -178,7 +197,11 @@ export function buildMeasures(
     const voices = [];
     for (const id of laneIDs) {
       const ls = spec(id);
-      const drafts = fillRests(buckets.get(`${mi}/${id}`) ?? [], measureTicks, (offset, length) => restDrafts(l, id, mi, info, offset, length));
+      const drafts = fillRests(buckets.get(`${mi}/${id}`) ?? [], measureTicks, (offset, length) => {
+        const rests = restDrafts(l, id, mi, info, offset, length);
+        budget.spend(rests.length);
+        return rests;
+      });
       if (drafts.length === 0) continue;
       let events = draftsToEvents(drafts, division, ls.staff, ls.voice);
       const bt = beatTicks(l, info);

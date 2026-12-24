@@ -87,14 +87,15 @@ function build(doc: XElement): ImportResult {
   score.PartGroups = buildPartGroups(partList);
 
   const parts: Part[] = [];
+  const details = new Map<string, ScorePartDetails>(); // read once: many parts may name the same one
   elements(doc, "part").forEach((px, order) => {
-    const sp = scorePartByID.get(attr(px, "id"));
-    const instruments = elements(sp, "midi-instrument");
-    const [part, partWarnings] = buildPart(px, order, nameByID.get(attr(px, "id")) ?? "", drumKeys(instruments));
-    part.Abbreviation = text(sp, "part-abbreviation");
-    if (instruments.length > 0) {
-      const program = intChild(instruments[0], "midi-program");
-      const channel = intChild(instruments[0], "midi-channel");
+    const id = attr(px, "id");
+    if (!details.has(id)) details.set(id, readScorePart(scorePartByID.get(id)));
+    const { abbreviation, midi, drums } = details.get(id)!;
+    const [part, partWarnings] = buildPart(px, order, nameByID.get(id) ?? "", drums);
+    part.Abbreviation = abbreviation;
+    if (midi) {
+      const { program, channel } = midi;
       if (program >= 1 && program <= 128) part.Instrument.MIDIProgram = program - 1; // MusicXML is 1-based
       if (channel >= 1 && channel <= 16) {
         part.Instrument.MIDIChannel = channel - 1;
@@ -113,6 +114,22 @@ function build(doc: XElement): ImportResult {
     warnings.push({ Severity: "info", Code: "INFERRED", Message: "小節番号が重複していたため、先頭から順に振り直しました。", PartID: "", MeasureIndex: 0, Element: "measure/@number" });
   }
   return { score, report: { Warnings: warnings.length ? warnings : null } };
+}
+
+interface ScorePartDetails {
+  abbreviation: string;
+  midi: { program: number; channel: number } | null;
+  drums: Map<string, number>;
+}
+
+function readScorePart(sp: XElement | undefined): ScorePartDetails {
+  const instruments = elements(sp, "midi-instrument");
+  const first = instruments[0];
+  return {
+    abbreviation: text(sp, "part-abbreviation"),
+    midi: first ? { program: intChild(first, "midi-program"), channel: intChild(first, "midi-channel") } : null,
+    drums: drumKeys(instruments),
+  };
 }
 
 function buildMetadata(doc: XElement): CanonicalScore["Metadata"] {

@@ -85,7 +85,10 @@ function parseMidi(data: Uint8Array): Parsed {
   }
   try {
     return checked(transcribe(file));
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && /too long/.test(e.message)) {
+      throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIから譜面を採譜できませんでした。曲が長すぎるか、音やパートが多すぎます。");
+    }
     throw new ServiceError(422, "IMPORT_PARSE_FAILED", "MIDIから譜面を採譜できませんでした。");
   }
 }
