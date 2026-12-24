@@ -20,6 +20,7 @@ requirements:
   REQ-012: { title: プレビューと同じページ構成で印刷する, source: requirements.md }
   REQ-013: { title: 16分音符以下の連桁を1本ずつ見分けられるように描く, source: requirements.md }
   REQ-014: { title: 同じ段で重なる声部を、崩さずに描く, source: requirements.md }
+  REQ-015: { title: 1拍の中の16分音符の連桁を途中で切らない, source: requirements.md }
   REQ-020: { title: 譜面どおりに再生し、任意の位置へ移動できる, source: requirements.md }
   REQ-021: { title: テンポ倍率、A-B ループ、メトロノームで練習できる, source: requirements.md }
   REQ-030: { title: 曲名・クレジットを整える, source: requirements.md }
@@ -121,8 +122,8 @@ objectTypes:
 
   NotationView:
     displayName: 譜面の表示
-    description: 楽譜を五線譜として描いた画面または印刷プレビュー。16分音符以下の連桁は、1本ずつ見分けられる間隔で描き、符頭と連桁の間に符幹を残す。楽譜に書かれた符幹の向きを守り、同じ段の同じ向き・同じリズムの声部は1組の連桁を共有する。プロジェクトには保存しない。
-    requirements: [REQ-010, REQ-011, REQ-013, REQ-014]
+    description: 楽譜を五線譜として描いた画面または印刷プレビュー。16分音符以下の連桁は、1本ずつ見分けられる間隔で描き、符頭と連桁の間に符幹を残す。楽譜に書かれた符幹の向きを守り、同じ段の同じ向き・同じリズムの声部は1組の連桁を共有する。4分音符が拍の単位の拍子では、1拍の中で隣り合う16分音符の2本目の連桁を、楽譜が切っていてもつなげる（連符と装飾音符は除く）。プロジェクトには保存しない。
+    requirements: [REQ-010, REQ-011, REQ-013, REQ-014, REQ-015]
     primaryKey: viewId
     properties:
       viewId: { type: string }

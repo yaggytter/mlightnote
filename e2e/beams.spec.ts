@@ -3,6 +3,7 @@ import path from "node:path";
 import { importFile } from "./helpers";
 
 const FIXTURE = path.resolve(__dirname, "..", "testdata", "beams.musicxml");
+const SPLIT_FIXTURE = path.resolve(__dirname, "..", "testdata", "split-beams.musicxml");
 
 interface Beam {
   group: string;
@@ -52,4 +53,11 @@ test("REQ-013 stems grow with the number of beams, and eighths keep theirs", asy
   expect(shortest(0, 16)).toBeGreaterThan(38);
   expect(shortest(28, 8)).toBeGreaterThan(46);
   expect(shortest(36, 4)).toBeLessThan(35);
+});
+
+// Six beats of four 16ths, each written with its second beam cut in two.
+// Ontology: objectTypes.NotationView (REQ-015)
+test("REQ-015 four 16ths in a beat share two unbroken beams", async ({ page }) => {
+  await importFile(page, SPLIT_FIXTURE);
+  expect(await beams(page)).toHaveLength(6 * 2); // 6 * 3 as the file has them
 });
