@@ -1,8 +1,11 @@
 import type { Click, PartMix, PlaybackEvent, PlaybackPlan } from "../api/playback";
 import { noiseBuffer, scheduleDrum } from "./drums";
+import { loadSoundFontSynth, type LoadSampledSynth, type SampledSynth } from "./SoundFontSynth";
+import { soundFontAsset, type SoundFontAsset } from "./soundFontAsset";
 import { presetFor, type Preset } from "./synth";
 
 export type PlaybackStatus = "stopped" | "playing" | "paused";
+export type SynthKind = "builtin" | "highQuality";
 
 // A look-ahead scheduler driven by AudioContext.currentTime, not the UI
 // render cycle (APP_DESIGN.md §13.4 "UI更新周期を発音時刻の基準にしない").
@@ -93,6 +96,14 @@ export class AudioEngine {
   private channels = new Map<string, PartChannel>();
   private waves = new Map<number, PeriodicWave>();
   private noise: AudioBuffer | null = null;
+  private synth: SynthKind = "builtin";
+  private sampled: SampledSynth | null = null;
+  private loading: AbortController | null = null;
+
+  constructor(
+    private readonly soundFont: SoundFontAsset | null = soundFontAsset,
+    private readonly loadSampled: LoadSampledSynth = loadSoundFontSynth,
+  ) {}
 
   private waveFor(program: number, preset: Preset): PeriodicWave {
     let wave = this.waves.get(program);
@@ -166,6 +177,54 @@ export class AudioEngine {
     if (this.metronomeGain) this.metronomeGain.gain.value = this.metronomeVolume * CLICK_GAIN;
   }
 
+  // Ontology: actionTypes.setHighQualitySynth (REQ-022, REQ-023)
+  /**
+   * Switches to the SoundFont synth, loading it the first time; notes keep
+   * coming from the built-in synth until then. Returns false when it was
+   * switched off again while loading. Call it from a user gesture.
+   */
+  async useHighQualitySynth(consented: boolean, onProgress: (ratio: number) => void = () => {}): Promise<boolean> {
+    if (!this.soundFont) throw new Error("this site ships no SoundFont");
+    if (!this.sampled) {
+      if (!consented) throw new Error("the user has not agreed to the download");
+      const loading = new AbortController();
+      this.loading?.abort();
+      this.loading = loading;
+      const ctx = this.context();
+      try {
+        if (ctx.state === "suspended") await ctx.resume();
+        const sampled = await this.loadSampled(ctx, this.soundFont, loading.signal, onProgress);
+        if (this.ctx === ctx) this.sampled = sampled;
+      } catch (e) {
+        if (!loading.signal.aborted) throw e;
+      }
+      if (loading.signal.aborted) return false;
+      this.loading = null;
+    }
+    this.synth = "highQuality";
+    return true;
+  }
+
+  /** Back to the built-in synth, giving up a load in progress. */
+  useBuiltinSynth(): void {
+    this.loading?.abort();
+    this.loading = null;
+    this.synth = "builtin";
+  }
+
+  getSynth(): SynthKind {
+    return this.synth;
+  }
+
+  isHighQualitySynthLoaded(): boolean {
+    return this.sampled !== null;
+  }
+
+  private context(): AudioContext {
+    this.ctx ??= new AudioContext();
+    return this.ctx;
+  }
+
   // Ontology: actionTypes.setMasterVolume (REQ-020)
   /** 0–1; applies live to every part and the metronome. */
   setMasterVolume(volume: number): void {
@@ -237,16 +296,14 @@ export class AudioEngine {
 
   // Ontology: actionTypes.startPlayback (REQ-020)
   async play(): Promise<void> {
-    if (!this.ctx) {
-      this.ctx = new AudioContext();
-    }
+    const ctx = this.context();
     this.output();
-    if (this.ctx.state === "suspended") {
-      await this.ctx.resume();
+    if (ctx.state === "suspended") {
+      await ctx.resume();
     }
     if (this.status === "playing") return;
 
-    this.anchors = [{ ctxTime: this.ctx.currentTime, position: this.pausedAtSeconds }];
+    this.anchors = [{ ctxTime: ctx.currentTime, position: this.pausedAtSeconds }];
     this.scheduledUntilSeconds = this.pausedAtSeconds;
     this.status = "playing";
     this.tick();
@@ -309,6 +366,8 @@ export class AudioEngine {
 
   dispose(): void {
     this.stop();
+    this.useBuiltinSynth();
+    this.sampled = null;
     void this.ctx?.close();
     this.ctx = null;
     this.channels.clear();
@@ -387,6 +446,10 @@ export class AudioEngine {
   private scheduleNote(ev: PlaybackEvent, startAt: number, durationSeconds: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    if (this.synth === "highQuality" && this.sampled) {
+      this.scheduleSampledNote(this.sampled, ev, startAt, durationSeconds);
+      return;
+    }
     if (this.mix.get(ev.partId)?.percussion) {
       this.noise ??= noiseBuffer(ctx);
       const { sources, gain } = scheduleDrum(ctx, this.channelFor(ev.partId).gain, this.noise, ev.midiNote, startAt, ev.velocity);
@@ -440,6 +503,17 @@ export class AudioEngine {
     this.track({ oscs, gain });
   }
 
+  private scheduleSampledNote(sampled: SampledSynth, ev: PlaybackEvent, startAt: number, durationSeconds: number): void {
+    const mix = this.mix.get(ev.partId);
+    sampled.note(ev.partId, mix?.percussion === true, this.channelFor(ev.partId).gain, {
+      startAt,
+      endAt: startAt + Math.max(durationSeconds, MIN_NOTE_SECONDS),
+      key: ev.midiNote,
+      velocity: ev.velocity,
+      program: mix?.program ?? 0,
+    });
+  }
+
   // silenceAll is the all-notes-off used on stop/seek/pause (APP_DESIGN.md
   // §7.6 FR-PLAY-003 "予約イベントをキャンセルしてall-notes-off相当を実
   // 行する"): scheduled-but-not-yet-started oscillators are stopped
@@ -447,6 +521,7 @@ export class AudioEngine {
   // silenced without a click by cancelling its envelope first.
   private silenceAll(): void {
     const ctx = this.ctx;
+    this.sampled?.silence();
     for (const { oscs, gain } of this.activeVoices) {
       if (ctx) {
         gain.gain.cancelScheduledValues(ctx.currentTime);

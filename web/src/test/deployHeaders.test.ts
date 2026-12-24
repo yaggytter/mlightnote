@@ -38,6 +38,11 @@ describe("deployment headers", () => {
     });
   });
 
+  it("allows WebAssembly for the high-quality synth, but no inline script or eval", () => {
+    const scripts = /script-src ([^;]*)/.exec(nginxHeaders()["content-security-policy"])?.[1];
+    expect(scripts).toBe("'self' 'wasm-unsafe-eval'");
+  });
+
   it("the public host sends the same security headers for every path", () => {
     expect(existsSync(HEADERS_FILE)).toBe(true);
     expect(pagesHeaders()).toMatchObject(nginxHeaders());

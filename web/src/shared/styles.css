@@ -1193,6 +1193,11 @@ select:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.transport-options__note {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .transport-options__volume {
   color: var(--text-muted);
 }
@@ -1347,7 +1352,8 @@ select:disabled {
 
 /* ---------- Import report dialog ---------- */
 
-.report-dialog {
+.report-dialog,
+.consent-dialog {
   width: min(52rem, 92vw);
   padding: 24px;
   background: var(--surface-raised);
@@ -1357,14 +1363,34 @@ select:disabled {
   color: var(--text);
 }
 
-.report-dialog::backdrop {
+.report-dialog::backdrop,
+.consent-dialog::backdrop {
   background: rgb(10 12 18 / 0.45);
   backdrop-filter: blur(2px);
 }
 
-.report-dialog h2 {
+.report-dialog h2,
+.consent-dialog h2 {
   margin-bottom: 12px;
   font-size: 18px;
+}
+
+.consent-dialog {
+  width: min(32rem, 92vw);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.consent-dialog ul {
+  margin: 12px 0;
+  padding-left: 1.4em;
+}
+
+.consent-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 .report-dialog button {

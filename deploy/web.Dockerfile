@@ -5,6 +5,8 @@ COPY package.json package-lock.json .npmrc ./
 COPY web/package.json web/package.json
 RUN npm ci --workspace mlightnote-web
 COPY web/ web/
+# The SoundFont, when the builder has downloaded it (soundfont/README.md).
+COPY soundfont/ soundfont/
 RUN npm run build --workspace mlightnote-web
 
 # nginx:alpine already ships a non-root "nginx" user at uid/gid 101, which

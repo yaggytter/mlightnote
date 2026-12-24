@@ -29,3 +29,7 @@ data/
 .entire/
 
 tmp/
+
+# The SoundFont is not redistributed here: see soundfont/README.md
+soundfont/*
+!soundfont/README.md
