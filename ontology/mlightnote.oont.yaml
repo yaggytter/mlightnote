@@ -216,7 +216,7 @@ linkTypes:
 actionTypes:
   importScore:
     displayName: 楽譜ファイルを読み込む
-    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、揃えたあとの離鍵の差が16分音符1つ（3連の拍は3連8分1つ）以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う。同じファイルを読み込んでも別のプロジェクトになる。
+    description: MusicXML、.mxl、MIDI から新しいプロジェクトを作る。曲名が無ければ、拡張子を除いたファイル名を曲名にする。MIDI は採譜する。発音と離鍵を16分音符（3連の拍は3連8分）のグリッドに揃え、同時に始まる音を和音にし、揃えたあとの離鍵の差が16分音符1つ（3連の拍は3連8分1つ）以内なら長いほうに揃え、それより長さの違う音は区切ってタイでつなぎ、休符・調号・音名・連桁を補う（範囲の外の調号は無いものとして推定する）。同じファイルを読み込んでも別のプロジェクトになる。
     requirements: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, NFR-002]
     parameters:
       projectId: { type: string, required: true, description: 新しく作る ID。 }
@@ -238,7 +238,7 @@ actionTypes:
         requirements: [REQ-006]
       - description: 中身が対応する形式（score-partwise の MusicXML、.mxl、SMF Format 0/1 で PPQ の MIDI）で、最後まで解析できること。
         requirements: [REQ-002]
-      - description: 拍子・調号・段・オクターブ・付点・長さが REQ-008 の範囲内で、XML の要素数と MIDI から作る小節数が上限以下であること。
+      - description: 拍子・調号・段・オクターブ・付点・長さが REQ-008 の範囲内で、XML の要素数と、MIDI から作る小節・音符の数が上限以下であること。
         requirements: [REQ-008]
 
   openPackage:
