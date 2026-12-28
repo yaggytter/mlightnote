@@ -10,7 +10,7 @@
     "web"
   ],
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@yaggytter/object-ontology-cli": "0.10.1"
   },
   "scripts": {
