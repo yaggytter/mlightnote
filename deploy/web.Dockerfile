@@ -12,7 +12,7 @@ RUN npm run build --workspace mlightnote-web
 # nginx:alpine already ships a non-root "nginx" user at uid/gid 101, which
 # matches the tmpfs ownership Compose mounts for the read-only rootfs
 # (APP_DESIGN.md §16.5, §20.2).
-FROM nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS runtime
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS runtime
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /src/web/dist /usr/share/nginx/html
 USER 101:101
